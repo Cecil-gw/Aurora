@@ -24,6 +24,7 @@ from PySide6.QtCore import (
     QTime,
     QTimer,
     Qt,
+    QPoint,
     QUrl,
     Signal,
 )
@@ -56,6 +57,7 @@ from core.parameter_optimizer import effective_cast_parameters
 from core.scrcpy_manager import ScrcpyManager
 from core.update_manager import UpdateManager
 from core.version import APP_VERSION, UPDATE_RELEASE_URL
+from ui.components.edge_grip import EdgeGrip
 from ui.components.sidebar import Sidebar
 from ui.components.cast_toolbar import CastToolBar
 from ui.components.title_bar import TitleBar
@@ -190,6 +192,8 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.installEventFilter(self)
+        for grip in getattr(self, "_edge_grips", []):
+            grip.raise_()
         self._setup_tray()
         self._setup_update_checker()
         self.logger.info("SmartCast UI ready")
@@ -260,6 +264,18 @@ class MainWindow(QMainWindow):
         shell.addWidget(content, 1)
         self.setCentralWidget(central)
         self._size_grip = QSizeGrip(central)
+        self._edge_grips: list[EdgeGrip] = []
+        for edge in ("L", "R", "T", "B", "TL", "TR", "BL", "BR"):
+            grip = EdgeGrip(self, edge)
+            grip.raise_()
+            self._edge_grips.append(grip)
+        for grip in self._edge_grips:
+            grip.update_geometry()
+        # 周期性置顶缩放热区：页面切换/滚动条等会动态盖住边缘热区
+        self._grip_top_timer = QTimer(self)
+        self._grip_top_timer.setInterval(500)
+        self._grip_top_timer.timeout.connect(self._raise_edge_grips)
+        self._grip_top_timer.start()
         self._size_grip.setFixedSize(16, 16)
         # 握把必须透明，否则会盖住窗口右下角的圆角
         self._size_grip.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -1133,6 +1149,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "background"):
             self.background.set_theme("light")
 
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if hasattr(self, "_size_grip"):
@@ -1142,6 +1159,7 @@ class MainWindow(QMainWindow):
                       self.centralWidget().height() - grip.height() - 3)
         if hasattr(self, "background") and hasattr(self, "page_host"):
             self.background.on_host_resized(self.page_host.width())
+        QTimer.singleShot(0, self._update_edge_grips)
         # 不使用窗口遮罩：会与无边框窗口的标题栏控件冲突。
         # 圆角由 RootShell 背景绘制，页面底部留 12px 让滚动条不侵入角落。
 
@@ -1167,6 +1185,7 @@ class MainWindow(QMainWindow):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         QTimer.singleShot(0, self._apply_native_rounded_corners)
+        QTimer.singleShot(0, self._update_edge_grips)
 
     # ---- 系统托盘 ---------------------------------------------------
     def _setup_tray(self) -> None:
@@ -1362,6 +1381,7 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, obj, event) -> bool:
         tr("全局 Ctrl+V：仅当剪贴板里是文件时才拦截（文字粘贴不受影响）。")
+
         if event.type() == QEvent.KeyPress and event.key() == Qt.Key_V and (
             event.modifiers() & Qt.ControlModifier
         ):
@@ -1768,6 +1788,16 @@ class MainWindow(QMainWindow):
         else:
             subprocess.Popen([sys.executable, "main.py"], cwd=str(Path(__file__).resolve().parent.parent))
         QApplication.quit()
+
+    def _update_edge_grips(self) -> None:
+        """按当前窗口尺寸更新缩放热区几何，并保持置顶。"""
+        for grip in getattr(self, "_edge_grips", []):
+            grip.update_geometry()
+            grip.raise_()
+
+    def _raise_edge_grips(self) -> None:
+        for grip in getattr(self, "_edge_grips", []):
+            grip.raise_()
 
     def _rebuild_for_language(self) -> None:
         tr("切换语言后原地重建主窗口：新窗口以新语言构建，旧窗口走完整清理。")
