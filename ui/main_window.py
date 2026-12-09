@@ -341,6 +341,7 @@ class MainWindow(QMainWindow):
         self.detail_page.redetect_requested.connect(self.redetect_codecs)
         self.log_page.back_requested.connect(self.show_device_page)
         self.log_page.open_logs_requested.connect(self.open_logs)
+        self.log_page.set_adb_path(self.adb.adb_path)
         self.log_page.clear_logs_requested.connect(self.clear_interface_logs)
         self.log_page.export_logs_requested.connect(self.export_logs)
         self.worker.devices_changed.connect(self.refresh_devices)
@@ -369,6 +370,7 @@ class MainWindow(QMainWindow):
         self.logger.addHandler(self._log_handler)
 
     def refresh_devices(self, devices, message: str) -> None:
+        self.log_page.set_devices([d.serial for d in devices])
         devices = list(devices)
         previous = self.current_devices
         current = {device.serial: device for device in devices}
@@ -1814,6 +1816,7 @@ class MainWindow(QMainWindow):
         self.scrcpy.scrcpy_path = new_scrcpy_path
         self.scrcpy.adb_path = new_adb_path
         self.scrcpy.render_driver = new_render_driver
+        self.log_page.set_adb_path(new_adb_path)
         self.base_scan_interval = int(self.config.settings["scan_interval"])
         self.casting_scan_interval = int(self.config.settings["casting_scan_interval"])
         self.auto_scan_enabled = bool(self.config.settings["auto_scan"])

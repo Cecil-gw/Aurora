@@ -40,3 +40,6 @@ release/SmartCast-Portable.zip
 
 # app icon runtime cache
 cache/
+
+# credentials
+_token.txt

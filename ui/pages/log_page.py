@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from utils.i18n import tr
-
 import html
 import re
 from pathlib import Path
 
+from utils.i18n import tr
+
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
-    QGridLayout,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -21,21 +20,191 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ui.components.toggle import ToggleSwitch
 from ui.icons import icon
 from ui.theme import COLORS
+from workers.adb_terminal_worker import AdbTerminalThread
 
-_LEVEL_COLORS = {
-    "ERROR": "#D93D4B",
-    "WARNING": "#A56C00",
-    "INFO": "#5F7185",
-}
-_DARK_LEVEL_COLORS = {
-    "ERROR": COLORS["error"],
-    "WARNING": COLORS["warning"],
-    "INFO": COLORS["muted"],
-}
 _LINE_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2} )?(?P<time>\d{2}:\d{2}:\d{2})\s+(?P<level>[A-Z]+)\s+(?P<message>.*)$")
+
+
+class CmdTerminal(QTextEdit):
+    """仿 VS Code 终端：分色渲染、提示符同行输入、↑↓ 历史、透明底。"""
+
+    command_submitted = Signal(str)
+
+    _THEMES = {
+        "dark": {
+            "default": "#D4D4D4", "time": "#858585", "message": "#D4D4D4",
+            "ERROR": "#F14C4C", "WARNING": "#DCDCAA", "INFO": "#9CDCFE",
+            "prompt": "#569CD6", "buffer": "#E8E8E8", "exit": "#6E7681",
+            "error_tag": "#F14C4C", "ok_tag": "#4EC9B0",
+        },
+        "light": {
+            "default": "#24292E", "time": "#6E7781", "message": "#24292E",
+            "ERROR": "#CF222E", "WARNING": "#9A6700", "INFO": "#57606A",
+            "prompt": "#0550AE", "buffer": "#1F2328", "exit": "#8C959F",
+            "error_tag": "#CF222E", "ok_tag": "#1A7F37",
+        },
+    }
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("CmdTerminal")
+        self.setReadOnly(False)
+        self.setAcceptRichText(False)
+        self.setFont(QFont("Consolas", 10))
+        self._theme = "light"
+        self._prompt = "adb> "
+        self._buffer = ""
+        self._history: list[str] = []
+        self._hist_idx: int | None = None
+        self._running = False
+        self._transcript: list[str] = []   # HTML 行
+        self.set_theme("light")
+
+    # ---- 主题 ----
+    def set_theme(self, theme: str) -> None:
+        self._theme = theme if theme in self._THEMES else "light"
+        c = self._THEMES[self._theme]
+        border = "#2A2F3A" if theme == "dark" else "#D0D7E2"
+        self.setStyleSheet(
+            f"QTextEdit#CmdTerminal {{ background: transparent; color: {c['default']};"
+            f" border: 1px solid {border}; }}"
+        )
+        self._rerender()
+
+    # ---- 工具 ----
+    @staticmethod
+    def _esc(text: str) -> str:
+        import html as _html
+        return _html.escape(text)
+
+    def _line_to_html(self, line: str) -> str:
+        c = self._THEMES[self._theme]
+        match = _LINE_RE.match(line)
+        if match:
+            time_text = self._esc(((match.group("date") or "") + match.group("time")).strip())
+            level = match.group("level")
+            level_color = c.get(level, c["INFO"])
+            message = self._esc(match.group("message"))
+            return (f'<span style="color:{c["time"]};">{time_text}</span> '
+                    f'<span style="color:{level_color}; font-weight:700;">{self._esc(level)}</span> '
+                    f'<span style="color:{c["message"]};">{message}</span>')
+        if line.startswith("[error") or "错误" in line[:6] or line.startswith("获取应用列表失败"):
+            return f'<span style="color:{c["error_tag"]};">{self._esc(line)}</span>'
+        if line.startswith("[exit"):
+            return f'<span style="color:{c["exit"]};">{self._esc(line)}</span>'
+        if line.startswith("OK ") or line.startswith("✓"):
+            return f'<span style="color:{c["ok_tag"]};">{self._esc(line)}</span>'
+        return f'<span style="color:{c["default"]};">{self._esc(line)}</span>'
+
+    # ---- 外部接口 ----
+    def set_prompt(self, prompt: str) -> None:
+        self._prompt = prompt
+        self._rerender()
+
+    def set_running(self, running: bool) -> None:
+        self._running = running
+
+    def is_busy(self) -> bool:
+        return self._running
+
+    def append_output(self, line: str) -> None:
+        self._transcript.append(self._line_to_html(line))
+        if len(self._transcript) > 800:
+            self._transcript = self._transcript[-800:]
+        self._rerender()
+
+    def append_html(self, html_line: str) -> None:
+        self._transcript.append(html_line)
+        if len(self._transcript) > 800:
+            self._transcript = self._transcript[-800:]
+        self._rerender()
+
+    def clear_screen(self) -> None:
+        self._transcript = []
+        self._rerender()
+
+    def is_busy(self) -> bool:
+        return self._running
+
+    # ---- 渲染 ----
+    def _prompt_html(self) -> str:
+        c = self._THEMES[self._theme]
+        return (f'<span style="color:{c["prompt"]}; font-weight:700;">{self._esc(self._prompt)}</span> '
+                f'<span style="color:{c["buffer"]};">{self._esc(self._buffer)}</span>')
+
+    def _rerender(self) -> None:
+        body = "<br>".join(self._transcript)
+        html_doc = body + ("<br>" + self._prompt_html() if self._transcript else self._prompt_html())
+        self.setHtml(html_doc)
+        self._move_end()
+
+    def _move_end(self) -> None:
+        cursor = self.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        self.setTextCursor(cursor)
+        self._scroll_bottom()
+
+    def _scroll_bottom(self) -> None:
+        bar = self.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _submit(self) -> None:
+        command = self._buffer.strip()
+        if self._running:
+            self.append_output("… 命令执行中，请等待完成或点「停止」")
+            self._buffer = ""
+            self._rerender()
+            return
+        if command:
+            self._history.append(self._buffer)
+        self._hist_idx = None
+        self._transcript.append(self._prompt_html() + self._esc(self._buffer))
+        self._buffer = ""
+        self.command_submitted.emit(command)
+        self._rerender()
+
+    def keyPressEvent(self, event) -> None:
+        key = event.key()
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            self._submit()
+            return
+        if key == Qt.Key_Backspace:
+            if self._buffer:
+                self._buffer = self._buffer[:-1]
+                self._rerender()
+            return
+        if key == Qt.Key_Up:
+            if self._history:
+                self._hist_idx = len(self._history) - 1 if self._hist_idx is None else max(0, self._hist_idx - 1)
+                self._buffer = self._history[self._hist_idx]
+                self._rerender()
+            return
+        if key == Qt.Key_Down:
+            if self._hist_idx is not None:
+                self._hist_idx += 1
+                if self._hist_idx >= len(self._history):
+                    self._hist_idx = None
+                    self._buffer = ""
+                else:
+                    self._buffer = self._history[self._hist_idx]
+                self._rerender()
+            return
+        text = event.text()
+        if text and text.isprintable():
+            self._buffer += text
+            self._rerender()
+            return
+        super().keyPressEvent(event)
+
+    def insertFromMimeData(self, source) -> None:
+        text = source.text() if source.hasText() else ""
+        if text:
+            self._buffer += text.replace("\r\n", "\n").rstrip("\n")
+            self._rerender()
+
+
 
 
 class LogPage(QWidget):
@@ -48,6 +217,10 @@ class LogPage(QWidget):
         super().__init__(parent)
         self._lines: list[str] = []
         self._theme = "light"
+        self._terminal_thread: AdbTerminalThread | None = None
+        self._devices: list[str] = []
+        self._adb_path = ""
+
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 16, max(16, int(self.width() * 0.3)), 16)
         root.setSpacing(14)
@@ -68,10 +241,8 @@ class LogPage(QWidget):
         header.addLayout(title_column, 1)
         header_box.addLayout(header)
 
-        # 操作按钮单独一行，避免挤压标题文字
         actions_row = QHBoxLayout()
         actions_row.setSpacing(8)
-
         self.open_button = QPushButton(tr("打开目录"))
         self.open_button.setIcon(icon("folder", COLORS["muted"], 15))
         self.open_button.setIconSize(QSize(15, 15))
@@ -79,7 +250,6 @@ class LogPage(QWidget):
         self.open_button.clicked.connect(self.open_logs_requested)
         self.open_button.setMinimumHeight(30)
         actions_row.addWidget(self.open_button)
-
         self.export_button = QPushButton(tr("导出"))
         self.export_button.setIcon(icon("export", COLORS["muted"], 15))
         self.export_button.setIconSize(QSize(15, 15))
@@ -87,7 +257,6 @@ class LogPage(QWidget):
         self.export_button.clicked.connect(self.export_logs_requested)
         self.export_button.setMinimumHeight(30)
         actions_row.addWidget(self.export_button)
-
         self.clear_button = QPushButton(tr("清空界面"))
         self.clear_button.setObjectName("GhostButton")
         self.clear_button.setIcon(icon("trash", COLORS["muted"], 15))
@@ -100,71 +269,50 @@ class LogPage(QWidget):
         header_box.addLayout(actions_row)
         root.addLayout(header_box)
 
-        filter_card = QFrame()
-        filter_card.setObjectName("ConfigCard")
-        filter_layout = QGridLayout(filter_card)
-        filter_layout.setContentsMargins(13, 11, 13, 11)
-        filter_layout.setHorizontalSpacing(10)
-        filter_layout.setVerticalSpacing(8)
+        # ---- ADB 调试终端（CMD 样式、透明底） ----
+        term_card = QFrame()
+        term_card.setObjectName("ConfigCard")
+        term_layout = QVBoxLayout(term_card)
+        term_layout.setContentsMargins(13, 11, 13, 11)
+        term_layout.setSpacing(8)
 
-        level_title = QLabel(tr("级别"))
-        level_title.setObjectName("InfoLabel")
-        filter_layout.addWidget(level_title, 0, 0)
-        self.level_filter = QComboBox()
-        for label, value in ((tr("全部"), "ALL"), ("INFO", "INFO"), ("WARNING", "WARNING"), ("ERROR", "ERROR")):
-            self.level_filter.addItem(label, value)
-        self.level_filter.setCurrentIndex(0)
-        self.level_filter.currentIndexChanged.connect(self.refresh_view)
-        filter_layout.addWidget(self.level_filter, 0, 1)
+        term_head = QHBoxLayout()
+        term_head.setSpacing(10)
+        term_title = QLabel(tr("ADB 调试终端"))
+        term_title.setObjectName("InfoLabel")
+        term_head.addWidget(term_title)
+        self.terminal_device = QComboBox()
+        self.terminal_device.setMinimumWidth(220)
+        self.terminal_device.setFont(QFont("Consolas", 9))
+        term_head.addWidget(self.terminal_device)
+        self.terminal_stop = QPushButton(tr("停止"))
+        self.terminal_stop.setObjectName("GhostButton")
+        self.terminal_stop.setEnabled(False)
+        self.terminal_stop.clicked.connect(self._stop_terminal)
+        term_head.addWidget(self.terminal_stop)
+        term_head.addStretch(1)
+        term_layout.addLayout(term_head)
 
-        search_title = QLabel(tr("搜索"))
-        search_title.setObjectName("InfoLabel")
-        filter_layout.addWidget(search_title, 1, 0)
-        self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText(tr("搜索序列号、编码器或关键词"))
-        self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.textChanged.connect(self.refresh_view)
-        filter_layout.addWidget(self.search_edit, 1, 1)
-        filter_layout.setColumnStretch(1, 1)
+        self.terminal_view = CmdTerminal()
+        self.terminal_view.setMinimumHeight(200)
+        term_layout.addWidget(self.terminal_view)
+        root.addWidget(term_card, 1)
 
-        auto_title = QLabel(tr("自动滚动"))
-        auto_title.setObjectName("InfoValue")
-        self.auto_scroll = ToggleSwitch(True)
-        filter_layout.addWidget(auto_title, 0, 2)
-        filter_layout.addWidget(self.auto_scroll, 0, 3, Qt.AlignVCenter)
 
-        self.count_label = QLabel(tr("0 条"))
-        self.count_label.setObjectName("Caption")
-        self.count_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        filter_layout.addWidget(self.count_label, 1, 2, 1, 2)
-        root.addWidget(filter_card)
+        self.terminal_view.command_submitted.connect(self._submit_terminal_command)
+        self.terminal_view.append_output(tr("ADB 调试终端就绪。选择设备后输入命令，回车执行；输入 help 查看用法。"))
 
-        self.log_view = QTextEdit()
-        self.log_view.setObjectName("LogView")
-        self.log_view.setReadOnly(True)
-        self.log_view.setPlaceholderText(tr("等待运行事件…"))
-        root.addWidget(self.log_view, 1)
-
-        footer = QHBoxLayout()
-        footer.setSpacing(8)
-        self.path_label = QLabel("logs/smartcast.log")
-        self.path_label.setObjectName("Caption")
-        footer.addWidget(self.path_label)
-        footer.addStretch()
-        tip = QLabel(tr("界面最多保留 500 条，导出时使用当前筛选结果"))
-        tip.setObjectName("Caption")
-        footer.addWidget(tip)
-        root.addLayout(footer)
-
+    # ---- 日志流 ----
     def set_theme(self, theme: str) -> None:
-        self.refresh_view()
+        self.terminal_view.set_theme(theme)
 
     def append_log(self, line: str) -> None:
         line = line.rstrip()
         self._lines.append(line)
         if len(self._lines) > 500:
             self._lines = self._lines[-500:]
-        self.refresh_view(only_append=True)
+        if hasattr(self, "terminal_view"):
+            self.terminal_view.append_output(line)
 
     def load_recent(self, path: Path, count: int = 200) -> None:
         try:
@@ -173,71 +321,92 @@ class LogPage(QWidget):
             with path.open("r", encoding="utf-8", errors="ignore") as handle:
                 lines = handle.readlines()
             self._lines = [line.rstrip() for line in lines[-count:]]
-            self.refresh_view()
+            if hasattr(self, "terminal_view"):
+                for line in self._lines[-80:]:
+                    self.terminal_view.append_output(line)
         except OSError:
             return
 
     def clear_log(self) -> None:
         self._lines.clear()
-        self.log_view.clear()
-        self.count_label.setText(tr("0 条"))
-
-    def visible_lines(self) -> list[str]:
-        keyword = self.search_edit.text().strip().lower()
-        level = self.level_filter.currentData()
-        result = []
-        for line in self._lines:
-            if level != "ALL" and f" {level} " not in f" {line} ":
-                continue
-            if keyword and keyword not in line.lower():
-                continue
-            result.append(line)
-        return result
+        self.terminal_view.clear_screen()
 
     def to_plain_text(self) -> str:
-        return "\n".join(self.visible_lines())
+        return "\n".join(self._lines[-500:])
 
-    def refresh_view(self, only_append: bool = False) -> None:
-        lines = self.visible_lines()
-        self.count_label.setText(tr("{} 条").format(len(lines)))
-        if only_append and len(lines) == len(self._lines):
-            line = lines[-1] if lines else ""
-            self._append_html(line)
+    # ---- ADB 调试终端 ----
+    def set_devices(self, serials: list[str]) -> None:
+        self._devices = list(serials)
+        current = self.terminal_device.currentData()
+        self.terminal_device.blockSignals(True)
+        self.terminal_device.clear()
+        self.terminal_device.addItem(tr("未连接设备"), "")
+        for serial in serials:
+            self.terminal_device.addItem(serial, serial)
+        idx = self.terminal_device.findData(current)
+        if idx < 0:
+            idx = 1 if self.terminal_device.count() > 1 else 0
+        self.terminal_device.setCurrentIndex(idx)
+        self.terminal_device.blockSignals(False)
+
+    def set_adb_path(self, path: str) -> None:
+        self._adb_path = path
+
+    def _selected_serial(self) -> str:
+        return self.terminal_device.currentData() or ""
+
+    def _append_terminal(self, line: str) -> None:
+        self.terminal_view.append_output(line)
+
+    def _submit_terminal_command(self, command: str = "") -> None:
+        if self._terminal_thread is not None and self._terminal_thread.isRunning():
+            self.terminal_view.append_output("… 命令执行中，请等待完成或点「停止」")
             return
-        self.log_view.clear()
-        for line in lines[-500:]:
-            self._append_html(line)
-        self._scroll_to_bottom()
-
-    def _append_html(self, line: str) -> None:
-        match = _LINE_RE.match(line)
-        if match:
-            level = match.group("level")
-            color = (_DARK_LEVEL_COLORS if self._theme == "dark" else _LEVEL_COLORS).get(level, "#98A5B5")
-            if self._theme == "dark" and level == "INFO":
-                color = COLORS["muted"]
-            message = html.escape(match.group("message"))
-            time_text = html.escape(((match.group("date") or "") + match.group("time")).strip())
-            level_text = html.escape(level)
-            html_line = (
-                f'<span style="color:#98A5B5;">{time_text}</span> '
-                f'<span style="color:{color}; font-weight:700;">{level_text}</span> '
-                f'<span style="color:{"#F4F7FC" if self._theme == "dark" else "#1D2939"};">{message}</span>'
-            )
-        else:
-            color = "#9AA9BC" if self._theme == "dark" else "#66758A"
-            html_line = f'<span style="color:{color};">{html.escape(line)}</span>'
-        self.log_view.append(html_line)
-        cursor = self.log_view.textCursor()
-        cursor.movePosition(QTextCursor.End)
-        self.log_view.setTextCursor(cursor)
-
-    def _scroll_to_bottom(self) -> None:
-        if not self.auto_scroll.isChecked():
+        serial = self._selected_serial()
+        if not command:
             return
-        bar = self.log_view.verticalScrollBar()
-        bar.setValue(bar.maximum())
+        if command == "help":
+            for line in (
+                tr("可用命令："),
+                tr("  任意 shell 命令   在选中的设备上执行，如 logcat、ls /sdcard、dumpsys battery"),
+                tr("  devices           显示 ADB 设备列表"),
+                tr("  clear             清空终端输出"),
+                tr("  help              显示本帮助"),
+                tr("提示：shell 命令需要先连接设备；未连接时可先执行 devices / help。"),
+            ):
+                self.terminal_view.append_output(line)
+            return
+        if command in {"clear", "cls"}:
+            self.terminal_view.clear_screen()
+            return
+        if not serial:
+            self.terminal_view.append_output(tr("未连接设备，无法执行"))
+            self.terminal_view.append_output(tr("连接设备后可执行 shell 命令调试；devices / help 随时可用"))
+            return
+        self.terminal_stop.setEnabled(True)
+        self._terminal_thread = AdbTerminalThread(self._adb_path, serial, command, self)
+        self._terminal_thread.line_ready.connect(self._on_terminal_line)
+        self._terminal_thread.finished_ok.connect(self._on_terminal_finished)
+        self._terminal_thread.failed.connect(self._on_terminal_failed)
+        self._terminal_thread.start()
 
+    def _stop_terminal(self) -> None:
+        if self._terminal_thread is not None:
+            self._terminal_thread.stop()
+            self.terminal_view.append_output("… 已请求停止")
 
+    def _on_terminal_line(self, line: str) -> None:
+        if line == "__CLEAR__":
+            self.terminal_view.clear_screen()
+            return
+        self.terminal_view.append_output(line)
 
+    def _on_terminal_finished(self, code: int) -> None:
+        self.terminal_stop.setEnabled(False)
+        self._terminal_thread = None
+        self.terminal_view.append_output(f"[exit {code}]")
 
+    def _on_terminal_failed(self, message: str) -> None:
+        self.terminal_stop.setEnabled(False)
+        self._terminal_thread = None
+        self.terminal_view.append_output(f"[error] {message}")

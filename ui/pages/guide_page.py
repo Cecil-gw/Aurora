@@ -20,10 +20,10 @@ from ui.theme import COLORS
 
 def _intro():
     return (
-    tr("SmartCast 是一款面向 Windows 的 Android 投屏与设备管理工具。") +
-    tr("它把 ADB 设备连接、scrcpy 投屏、手机控制、屏幕调节、截图录屏整合在同一个界面，") +
-    tr("并针对多设备场景做了完整隔离：每台设备用 ADB 序列号独立识别、独立配置、独立投屏，") +
-    tr("USB 与 Wi-Fi（ADB TCP/IP）设备统一管理。")
+    tr("SmartCast 是一款面向 Windows 的 Android 投屏与设备管理工具：把手机画面实时投到电脑，用鼠标键盘直接操控手机。") +
+    tr("支持 USB 有线与 Wi-Fi 无线两种连接方式；多台设备可同时投屏，每台设备按 ADB 序列号独立识别、独立配置、互不干扰。") +
+    tr("内置悬浮控制条（返回 / 主页 / 音量 / 全屏 / 截图 / 录屏 / 亮度旋转）、键盘直输、熄屏投屏、应用直达、超清虚拟显示器、截图录屏、文件互传与多语言界面。") +
+    tr("画质可控（编码器自动检测、码率自动推荐、原生分辨率与最高 4K 虚拟显示器），无需 Root，无广告、免登录、本地运行保护隐私。")
 )
 
 def _modules():
@@ -54,6 +54,20 @@ def _steps_wifi():
     ("04", tr("输入地址并连接"), tr("支持两种格式：完整地址如 192.168.1.23:5555，或只填 IP 再单独填端口（默认 5555）。")),
     ("05", tr("扫描局域网（可选）"), tr("不确定手机 IP 时点「扫描局域网」，自动探测常用端口并优先直连最近连接过的设备。")),
     ("06", tr("开始投屏"), tr("Wi-Fi 设备卡片出现后，点「开始投屏」，与 USB 投屏使用完全相同的设置和编码器。")),
+]
+
+def _steps_cast():
+    return [
+    ("01", tr("开始投屏"), tr("设备管理页的设备卡片上点「开始投屏」；手机画面会实时显示在电脑窗口中，可用鼠标点击、滑动直接操作手机。")),
+    ("02", tr("多设备同时投屏"), tr("每台设备各有一张卡片，逐一点「开始投屏」即可同时投出多路画面，互不干扰。")),
+    ("03", tr("鼠标操作"), tr("左键点击 = 手指触摸；按住拖动 = 滑动屏幕；滚轮 = 上下滚动页面。")),
+    ("04", tr("键盘输入"), tr("点击投屏窗口获得焦点后，可直接用电脑键盘打字输入到手机（中英文均可）；Ctrl+V 粘贴电脑剪贴板内容；Esc = 返回、Home = 主页、PgUp/PgDn = 音量。")),
+    ("05", tr("悬浮控制条"), tr("投屏运行时窗口下方出现控制条：返回 / 主页 / 多任务 / 音量+ / 音量- / 静音 / 锁屏 / 电源菜单 / 全屏切换 / 截图 / 录屏 / 亮度与旋转调节，跟随窗口移动。")),
+    ("06", tr("熄屏投屏"), tr("卡片上的「熄屏投屏」按钮：手机屏幕关闭省电防误触，电脑画面照常显示与操作。")),
+    ("07", tr("选择应用直达投屏"), tr("设备投屏设置 → 「选择应用…」指定一个应用（如微信、视频 App），投屏窗口直接打开该应用，适合看视频、上课等场景；未指定则投出整个系统桌面。")),
+    ("08", tr("超清虚拟显示器"), tr("放大窗口发糊时，在设备投屏设置开启「超清虚拟显示器」：手机按所选分辨率（最高 4K）重新渲染画面，放大依然清晰（需 Android 10+）。")),
+    ("09", tr("投屏中心统一管理"), tr("侧边栏「投屏中心」查看所有会话的状态、实时运行时长、编码器 / 码率 / 分辨率，可单独停止或全屏。")),
+    ("10", tr("每设备独立设置"), tr("每台设备的编码、分辨率、帧率、码率、音频、虚拟显示器均独立保存，互不影响。")),
 ]
 
 def _steps_transfer():
@@ -114,7 +128,7 @@ class GuidePage(QWidget):
         title_column.setSpacing(3)
         title = QLabel(tr("使用指南"))
         title.setObjectName("PageTitle")
-        subtitle = QLabel(tr("软件简介、功能模块说明、连接方式与常见问题"))
+        subtitle = QLabel(tr("软件简介、功能模块、USB / Wi-Fi 连接、投屏操作与常见问题"))
         subtitle.setObjectName("PageSubtitle")
         title_column.addWidget(title)
         title_column.addWidget(subtitle)
@@ -133,6 +147,7 @@ class GuidePage(QWidget):
         layout.addWidget(self._modules_card())
         layout.addWidget(self._section(tr("USB 有线连接"), "phone", _steps_usb()))
         layout.addWidget(self._section(tr("Wi-Fi 网络连接（ADB TCP/IP）"), "wifi", _steps_wifi()))
+        layout.addWidget(self._section(tr("投屏操作"), "screen", _steps_cast()))
         layout.addWidget(self._section(tr("文件传输（电脑 ↔ 手机）"), "export", _steps_transfer()))
         layout.addWidget(self._tips_card())
         layout.addStretch(1)
