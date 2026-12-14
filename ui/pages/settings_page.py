@@ -128,11 +128,11 @@ class SettingsPage(QWidget):
         return section
 
     def _build_adb_section(self) -> QWidget:
-        section = SettingsSection(tr("ADB 配置"), tr("留空时使用内置 resources/adb/adb.exe。修改后可先检测再保存。"), "usb")
+        section = SettingsSection(tr("ADB 配置"), tr("仅使用 SmartCast 内置的 ADB。"), "usb")
         row = QHBoxLayout()
         row.setSpacing(8)
         self.adb_edit = QLineEdit()
-        self.adb_edit.setPlaceholderText(tr("内置 ADB（推荐）"))
+        self.adb_edit.setReadOnly(True)
         self.adb_detect_button = QPushButton(tr("检测 ADB"))
         self.adb_detect_button.setIcon(icon("refresh", COLORS["muted"], 14))
         self.adb_detect_button.setIconSize(QSize(14, 14))
@@ -429,7 +429,8 @@ class SettingsPage(QWidget):
         self._set_combo_data(self.resolution, resolution)
         self._set_combo_data(self.fps, int(defaults.get("fps", 0)))
         self.bitrate.setValue(int(defaults.get("bitrate_mbps", 8)))
-        self.adb_edit.setText(settings.get("adb_path", ""))
+        from utils.system_utils import resource_path
+        self.adb_edit.setText(str(resource_path("resources/adb/adb.exe")))
         self.scrcpy_edit.setText(settings.get("scrcpy_path", ""))
         self.audio.setChecked(bool(defaults.get("audio", True)))
         lang = str(settings.get("language", "zh"))
@@ -506,7 +507,7 @@ class SettingsPage(QWidget):
 
     def collect(self) -> dict:
         return {
-            "adb_path": self.adb_edit.text().strip(),
+            "adb_path": "",
             "scrcpy_path": self.scrcpy_edit.text().strip(),
             "language": self.language.currentData(),
             "scan_interval": self.idle_interval.value(),

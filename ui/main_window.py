@@ -49,7 +49,7 @@ import shiboken6
 from core.adb_manager import AdbManager
 from core.adb_network_manager import AdbNetworkManager
 from core.device_control import DeviceControlManager, ScreenBackup, ScreenControlManager
-from core.device_info import DeviceInfo
+from core.device_info import CONNECTION_USB, DeviceInfo
 from core.encoder_detector import EncoderDetector
 from core.file_transfer import FileTransferManager
 from core.media_manager import MediaManager
@@ -169,6 +169,7 @@ class MainWindow(QMainWindow):
         self.codecs: dict[str, list] = {}
         self.cast_states: dict[str, str] = {}
         self.pending_starts: set[str] = set()
+        self._usb_starting: dict[str, object] = {}
         self.detection_threads: dict[str, EncoderDetectionThread] = {}
         self.tool_threads: dict[str, ToolCheckThread] = {}
         self._fallback_notices: dict[str, bool] = {}
@@ -364,6 +365,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "background"):
             self.stack.currentChanged.connect(self._apply_page_background)
         self.scrcpy.casting_started.connect(self._scrcpy_started)
+        self.scrcpy.video_ready.connect(lambda serial: self._usb_starting.pop(serial, None))
         self.scrcpy.casting_failed.connect(self._scrcpy_failed)
         self.scrcpy.casting_stopped.connect(self._casting_stopped)
         self.scrcpy.sessions_changed.connect(self._on_sessions_changed)
@@ -394,7 +396,7 @@ class MainWindow(QMainWindow):
         self.current_devices = current
         self.device_page.set_devices(devices)
         self.overview_page.set_device_cards(devices, self.cast_states)
-        self.transfer_page.set_devices(devices)
+        self.transfer_page.set_devices([d for d in devices if not d.needs_aircast])
 
         if removed:
             for serial in removed:
@@ -403,6 +405,7 @@ class MainWindow(QMainWindow):
                 self.cast_states.pop(serial, None)
                 self.pending_starts.discard(serial)
                 self._fallback_notices.pop(serial, None)
+                self._usb_starting.pop(serial, None)
                 self.scrcpy.mark_device_offline(serial)
                 self.scrcpy.stop(serial)
                 self.toast.show_message(tr("设备已断开：{} {}").format(info.manufacturer, info.model), "warning")
@@ -410,6 +413,16 @@ class MainWindow(QMainWindow):
                 self.show_device_page()
 
         for device in devices:
+            if device.needs_aircast:
+                if device.serial in self._usb_starting:
+                    self._offer_apk(device.serial)
+                self.codecs.pop(device.serial, None)
+                self.pending_starts.discard(device.serial)
+                self.cast_states[device.serial] = "idle"
+                self.device_page.set_card_casting(device.serial, "idle")
+                if self.detail_serial == device.serial:
+                    self.show_device_page()
+                continue
             state = self.cast_states.get(device.serial)
             if state == "running" and not self.scrcpy.is_running(device.serial):
                 state = "idle"
@@ -423,13 +436,13 @@ class MainWindow(QMainWindow):
             if self.detail_serial == device.serial and previous.get(device.serial) != device:
                 self.detail_page.set_device(device, self.codecs.get(device.serial, []), state)
 
-        online = sum(1 for device in devices if device.state == "device")
+        online = sum(1 for device in devices if device.state in ("device", "usb_detected"))
         self.header.set_device_count(len(devices))
         self.device_page.count_pill.setText(tr("{} 台在线").format(online) if devices else tr("暂无设备"))
         self.status_bar.set_casting_count(self._active_cast_count())
         self.overview_page.set_devices(len(devices), online)
         self.overview_page.set_casting(self._active_cast_count())
-        primary = next((device for device in devices if device.state == "device"), devices[0] if devices else None)
+        primary = next((device for device in devices if device.state == "device"), None)
         if primary is None:
             self.overview_page.set_primary_device(None, [])
             self.overview_page.set_device_cards(devices, self.cast_states)
@@ -502,15 +515,29 @@ class MainWindow(QMainWindow):
                 self.status_bar.set_message(tr("未检测到 H.264/H.265 视频编码器"), "error")
                 self.toast.show_message(tr("该设备未检测到可用的 H.264/H.265 编码器"), "error")
 
+    def _show_apk_receiver(self, reason):
+        self.show_device_page()
+        if self.device_page.receiver is None:
+            self.device_page.toggle_aircast(reason=reason)
+
+    def _offer_apk(self, serial):
+        if self._usb_starting.pop(serial, None) is not None and serial in self.current_devices:
+            self._show_apk_receiver(tr("USB 调试投屏启动失败"))
+
     def start_cast(self, serial: str) -> None:
         device = self.current_devices.get(serial)
         if not device:
+            return
+        if device.needs_aircast:
+            self._show_apk_receiver(tr("USB 调试尚未授权") if device.state == "unauthorized" else tr("USB 调试不可用"))
             return
         if device.state != "device":
             self.toast.show_message(tr("设备未授权或已离线，暂时无法投屏"), "warning")
             return
         if self.cast_states.get(serial) in {"starting", "running", "stopping", "detecting"}:
             return
+        if device.connection_type == CONNECTION_USB:
+            self._usb_starting[serial] = object()
         parameters = self.config.device_config(serial)["parameters"]
         candidates = self.codecs.get(serial)
         if not candidates:
@@ -561,6 +588,13 @@ class MainWindow(QMainWindow):
         if self.cast_states.get(serial) == "stopping":
             self.scrcpy.stop(serial)
             return
+        token = self._usb_starting.get(serial)
+        if token is not None:
+            # A started scrcpy process can still fail while initializing the video stream.
+            def ready():
+                if self._usb_starting.get(serial) is token:
+                    self._usb_starting.pop(serial, None)
+            QTimer.singleShot(10000, ready)
         self._set_cast_state(serial, "running")
         fallback = self._fallback_notices.pop(serial, False)
         if fallback:
@@ -579,6 +613,7 @@ class MainWindow(QMainWindow):
         self._restore_scan_interval_if_idle()
 
     def stop_cast(self, serial: str) -> None:
+        self._usb_starting.pop(serial, None)
         state = self.cast_states.get(serial, "idle")
         if state not in {"starting", "running"}:
             return
@@ -587,6 +622,8 @@ class MainWindow(QMainWindow):
         self.scrcpy.stop(serial)
 
     def _casting_stopped(self, serial: str, code: int) -> None:
+        if code == 0:
+            self._usb_starting.pop(serial, None)
         if serial in self.current_devices:
             self._set_cast_state(serial, "idle" if code == 0 else "error")
         if code == 0:
@@ -598,6 +635,8 @@ class MainWindow(QMainWindow):
         self._restore_scan_interval_if_idle()
 
     def _set_cast_state(self, serial: str, state: str) -> None:
+        if state == "error":
+            self._offer_apk(serial)
         self.cast_states[serial] = state
         self.device_page.set_card_casting(serial, state)
         self.overview_page.set_device_cast_state(serial, state)
@@ -901,6 +940,7 @@ class MainWindow(QMainWindow):
     def open_network_dialog(self) -> None:
         if self._network_dialog is None:
             self._network_dialog = NetworkConnectDialog(self, list(self.current_devices.values()))
+            self._network_dialog.aircast_requested.connect(self.device_page.toggle_aircast)
             self._network_dialog.connect_requested.connect(self._connect_network_device)
             self._network_dialog.disconnect_requested.connect(self._disconnect_from_dialog)
             self._network_dialog.scan_requested.connect(self._scan_lan)
@@ -909,6 +949,10 @@ class MainWindow(QMainWindow):
             self._network_dialog.set_busy(False)
             self._network_dialog.set_scanning(False)
             self._network_dialog.set_restarting(False)
+        receiving = self.device_page.receiver is not None
+        self._network_dialog.receive_button.setText(tr("停止接收") if receiving else tr("开始接收"))
+        if receiving:
+            self._network_dialog.tabs.setCurrentIndex(1)
         self._network_dialog.show()
         self._network_dialog.raise_()
         self._network_dialog.activateWindow()
@@ -1700,7 +1744,7 @@ class MainWindow(QMainWindow):
 
     def show_transfer_page(self, serial: str | None = None) -> None:
         self.detail_serial = serial
-        self.transfer_page.set_devices(list(self.current_devices.values()))
+        self.transfer_page.set_devices([d for d in self.current_devices.values() if not d.needs_aircast])
         self.transfer_page.set_serial(serial or self._transfer_target_serial())
         self.stack.setCurrentWidget(self.transfer_page)
         self.header.settings_button.setEnabled(True)

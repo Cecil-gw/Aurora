@@ -277,7 +277,11 @@ class OverviewPage(QWidget):
         row.addWidget(name, 1)
 
         online = device.state == "device"
-        start_btn = QPushButton(tr("开始投屏") if online else tr("不可用"))
+        if device.needs_aircast:
+            online = True
+            start_btn = QPushButton(tr("轻投屏 APK"))
+        else:
+            start_btn = QPushButton(tr("开始投屏") if online else tr("不可用"))
         start_btn.setObjectName("PrimaryButton")
         start_btn.setFixedHeight(28)
         start_btn.setMinimumWidth(78)

@@ -106,31 +106,11 @@ class AdbManager:
         self.adb_path = resolve_tool(configured_path, "resources/adb", "adb")
 
     def ensure_adb_path(self) -> bool:
-        """检查 adb 路径是否有效；失效时自动回退到内置 adb。
-
-        「Executable not found」通常意味着 adb.exe 被删除/移动，
-        或配置里写了一个不存在的路径。这里自动重新解析并替换。
-        """
+        """只检查 SmartCast 随附的 ADB。"""
         from pathlib import Path
 
-        if self.adb_path and Path(self.adb_path).is_file():
-            return True
-
-        candidate = resolve_tool("", "resources/adb", "adb")
-        if candidate and Path(candidate).is_file():
-            self.logger.warning("ADB 路径失效，自动回退到内置：%s", candidate)
-            self.adb_path = candidate
-            return True
-
-        # 再尝试系统 PATH
-        import shutil
-
-        found = shutil.which("adb")
-        if found:
-            self.logger.warning("ADB 路径失效，自动回退到系统 adb：%s", found)
-            self.adb_path = found
-            return True
-        return False
+        self.adb_path = resolve_tool("", "resources/adb", "adb")
+        return Path(self.adb_path).is_file()
 
     def start_server(self) -> None:
         code, _, error = run_command([self.adb_path, "start-server"], 10)

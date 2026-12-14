@@ -24,6 +24,7 @@ class ScrcpyManager(QObject):
     casting_started = Signal(str)
     sessions_changed = Signal()
     casting_failed = Signal(str, str)
+    video_ready = Signal(str)
     casting_stopped = Signal(str, int)
 
     def __init__(self, configured_path: str = "", adb_path: str = "", render_driver: str = "opengl") -> None:
@@ -84,9 +85,6 @@ class ScrcpyManager(QObject):
         driver = self.render_driver if render_driver is None else render_driver
         if driver and driver != "auto":
             command += ["--render-driver", driver]
-        # OpenGL 渲染时禁用 mipmap：窗口小于原生分辨率时会突然发糊
-        if driver in {"opengl", "desktop"}:
-            command += ["--no-mipmaps"]
         if window_title:
             command += ["--window-title", window_title]
         return command
@@ -259,6 +257,8 @@ class ScrcpyManager(QObject):
     def _consume_output(self, serial: str, process: QProcess, is_error: bool) -> None:
         raw = process.readAllStandardError() if is_error else process.readAllStandardOutput()
         text = bytes(raw).decode("utf-8", errors="replace").strip()
+        if "Texture:" in text and self.processes.get(serial) is process:
+            self.video_ready.emit(serial)
         if text:
             (self.logger.error if is_error else self.logger.info)("scrcpy %s: %s", serial, text)
 

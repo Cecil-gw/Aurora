@@ -34,6 +34,10 @@ class DeviceInfo:
     density: str = "未知"
     connection_type: str = CONNECTION_USB
 
+    @property
+    def needs_aircast(self) -> bool:
+        return self.connection_type == CONNECTION_USB and self.state in ("usb_detected", "unauthorized", "offline")
+
 
 class DeviceInfoReader:
     def __init__(self, adb: AdbManager) -> None:

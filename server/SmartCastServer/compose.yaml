@@ -1,0 +1,29 @@
+services:
+  signal:
+    build: .
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    env_file: ./private/service.env
+    ports: ["8443:8443/tcp"]
+    volumes:
+      - ./private/server.crt:/run/keys/server.crt:ro
+      - ./private/server.key:/run/keys/server.key:ro
+    logging: &logs
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+  turn:
+    image: coturn/coturn:4.6.3
+    network_mode: host
+    restart: unless-stopped
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["turnserver"]
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ./private/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    logging: *logs

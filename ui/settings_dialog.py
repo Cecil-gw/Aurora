@@ -56,7 +56,8 @@ class SettingsDialog(QDialog):
         self.casting_interval.setRange(5, 120)
         self.casting_interval.setValue(int(config.settings.get("casting_scan_interval", 15)))
         self.auto_scan = ToggleSwitch(bool(config.settings.get("auto_scan", True)))
-        self.adb_edit.setPlaceholderText(tr("留空则使用内置 resources/adb/adb.exe"))
+        self.adb_edit = QLineEdit("resources/adb/adb.exe")
+        self.adb_edit.setReadOnly(True)
         self.scrcpy_edit.setPlaceholderText(tr("留空则使用内置 resources/scrcpy/scrcpy.exe"))
         form.addRow(tr("ADB 路径"), self.adb_edit)
         form.addRow(tr("scrcpy 路径"), self.scrcpy_edit)
@@ -73,7 +74,7 @@ class SettingsDialog(QDialog):
 
     def save(self) -> None:
         self.config.settings.update({
-            "adb_path": self.adb_edit.text().strip(),
+            "adb_path": "",
             "scrcpy_path": self.scrcpy_edit.text().strip(),
             "scan_interval": self.interval.value(),
             "casting_scan_interval": self.casting_interval.value(),

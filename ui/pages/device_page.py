@@ -3,7 +3,10 @@ from __future__ import annotations
 from utils.i18n import tr
 
 from PySide6.QtCore import QSize, QTimer, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
+    QMessageBox,
+    QSizePolicy,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -75,7 +78,7 @@ class DevicePage(QWidget):
         self.network_button.setObjectName("GhostButton")
         self.network_button.setIcon(icon("wifi", COLORS["muted"], 15))
         self.network_button.setIconSize(QSize(15, 15))
-        self.network_button.setToolTip(tr("通过 ADB TCP/IP 连接局域网设备"))
+        self.network_button.setToolTip(tr("ADB 网络连接或无线投屏"))
         self.network_button.setCursor(Qt.PointingHandCursor)
         self.network_button.clicked.connect(self.network_connect_requested)
         header.addWidget(self.network_button)
@@ -107,8 +110,107 @@ class DevicePage(QWidget):
         host_layout.addStretch(1)
         self.scroll.setWidget(self.grid_host)
         self.stack.addWidget(self.scroll)
+        self.receiver = None
+        self.screen = QLabel(alignment=Qt.AlignCenter)
+        self.screen.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.screen.setStyleSheet(f"background:{COLORS['card_alt']};border:1px solid {COLORS['border']};border-radius:12px")
+        self.screen.setWordWrap(True)
+        self.screen.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.screen.setTextFormat(Qt.RichText)
+        self.stack.addWidget(self.screen)
+        self.address_timer = QTimer(self)
+        self.address_timer.timeout.connect(self._refresh_addresses)
+        self.video_timer = QTimer(self)
+        self.video_timer.timeout.connect(self.draw_aircast)
         root.addWidget(self.stack, 1)
+        self.stop_receiver = QPushButton(tr("停止接收"))
+        self.stop_receiver.clicked.connect(self.toggle_aircast)
+        self.stop_receiver.hide()
+        self.apk_folder = QPushButton(tr("打开 APK 所在文件夹"))
+        self.apk_folder.clicked.connect(self._open_apk_folder)
+        self.apk_folder.hide()
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(self.apk_folder)
+        actions.addWidget(self.stop_receiver)
+        actions.addStretch()
+        root.addLayout(actions)
         self._last_width = 0
+
+    def _open_apk_folder(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from utils.system_utils import resource_path
+        apk = resource_path("AirCast/AirCast.apk")
+        if not apk.is_file() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(apk.parent))):
+            QMessageBox.warning(self, tr("轻投屏"), tr("无法打开安装包目录") + f"\n{apk}")
+
+    def toggle_aircast(self, *, reason=""):
+        if self.receiver is not None:
+            self.video_timer.stop()
+            self.address_timer.stop()
+            self.receiver.stop()
+            self.receiver = self.last_frame = None
+            self.screen.clear()
+            self.stack.setCurrentWidget(self.scroll if self._devices else self.empty_state)
+            self.stop_receiver.hide()
+            self.apk_folder.hide()
+            return
+        try:
+            from core.aircast import Receiver
+            receiver = Receiver()
+            receiver.start()
+        except (ImportError, OSError) as exc:
+            QMessageBox.warning(self, tr("无法启动轻投屏"), str(exc))
+            return
+        self.receiver = receiver
+        self.stop_receiver.show()
+        self.apk_folder.show()
+        self.stack.setCurrentWidget(self.screen)
+        self.last_frame = None
+        self._reason = reason + " · " if reason else ""
+        self.wait_text = ""
+        self._refresh_addresses()
+        self.address_timer.start(2500)
+        self.video_timer.start(16)
+
+    def _refresh_addresses(self):
+        if self.receiver is None or self.last_frame is not None:
+            return
+        from PySide6.QtNetwork import QNetworkInterface
+        ips = [f"{nic.humanReadableName()} · {entry.ip().toString()}"
+               for nic in QNetworkInterface.allInterfaces() if nic.flags() & QNetworkInterface.IsUp
+               for entry in nic.addressEntries()
+               if entry.ip().toIPv4Address() and not entry.ip().isLoopback() and not entry.ip().isLinkLocal()]
+        from html import escape
+        ips = [escape(ip) for ip in ips]
+        text = (
+            f"<div style='color:{COLORS['muted']};font-size:14px'>"
+            f"<p style='font-size:18px;color:{COLORS['text']}'><b>{escape(self._reason)}{tr('等待轻投屏 APK 连接')}</b></p>"
+            f"<p>{tr('手机开启 USB 网络共享或连接可互访的 Wi-Fi。打开轻投屏，核对编号并允许共享。')}</p>"
+            f"<p style='font-size:32px;color:{COLORS['accent_pressed']}'><b>"
+            f"{self.receiver.pin[:6]} &nbsp; {self.receiver.pin[6:12]}</b></p>"
+            f"<p>{tr('仅传画面，不含声音和反向控制。USB 网络共享可能消耗移动流量。')}</p>"
+            f"<p>{tr('找不到编号时，在手机上输入对应网卡的 IP')}</p>"
+            f"<p style='color:{COLORS['text']}'>{'<br>'.join(ips) or tr('未检测到局域网地址')}</p></div>"
+        )
+        if text != self.wait_text:
+            self.wait_text = text
+            self.screen.setText(text)
+
+    def draw_aircast(self):
+        if self.receiver is None:
+            return
+        frame = self.receiver.frame
+        size = self.screen.size()
+        if frame is self.last_frame and (frame is None or size == self.last_size):
+            return
+        self.last_frame, self.last_size = frame, size
+        if frame is None:
+            self.screen.setText(self.wait_text)
+        else:
+            self.screen.setPixmap(QPixmap.fromImage(frame).scaled(
+                size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -148,14 +250,16 @@ class DevicePage(QWidget):
         self._devices = list(devices)
         ordered = [self.cards[device.serial] for device in devices]
         self.card_grid.set_cards(ordered)
-        online = sum(1 for device in devices if device.state == "device")
+        online = sum(1 for device in devices if device.state in ("device", "usb_detected"))
         self.count_pill.setText(tr("{} 台在线").format(online) if devices else tr("暂无设备"))
         self.count_pill.set_tone("success" if online else "idle")
         if devices:
-            self.page_subtitle.setText(tr("已连接 {} 台设备 · 发现 {} 台设备").format(online, len(devices)))
+            self.page_subtitle.setText(tr("已连接 {} 台设备").format(online) if online == len(devices)
+                                       else tr("已连接 {} 台设备 · 发现 {} 台设备").format(online, len(devices)))
         else:
             self.page_subtitle.setText(tr("连接手机后自动识别设备信息与可用编码器"))
-        self.stack.setCurrentWidget(self.scroll if devices else self.empty_state)
+        if self.receiver is None:
+            self.stack.setCurrentWidget(self.scroll if devices else self.empty_state)
         QTimer.singleShot(0, self._update_grid_width)
         return sorted(previous - current)
 

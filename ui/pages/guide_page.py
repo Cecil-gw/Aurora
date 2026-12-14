@@ -19,12 +19,8 @@ from ui.theme import COLORS
 
 
 def _intro():
-    return (
-    tr("SmartCast 是一款面向 Windows 的 Android 投屏与设备管理工具：把手机画面实时投到电脑，用鼠标键盘直接操控手机。") +
-    tr("支持 USB 有线与 Wi-Fi 无线两种连接方式；多台设备可同时投屏，每台设备按 ADB 序列号独立识别、独立配置、互不干扰。") +
-    tr("内置悬浮控制条（返回 / 主页 / 音量 / 全屏 / 截图 / 录屏 / 亮度旋转）、键盘直输、熄屏投屏、应用直达、超清虚拟显示器、截图录屏、文件互传与多语言界面。") +
-    tr("画质可控（编码器自动检测、码率自动推荐、原生分辨率与最高 4K 虚拟显示器），无需 Root，无广告、免登录、本地运行保护隐私。")
-)
+    return tr("需要用电脑操控手机、传文件或同时投多台设备？选方式一，开启 USB 调试，无需安装手机软件。") + "\n\n" + tr("只想看手机画面，或不想打开开发者模式？选方式二，安装轻投屏 APK。电脑优先使用已授权的 USB 调试，启动失败时会打开轻投屏接收页。")
+
 
 def _modules():
     return [
@@ -35,16 +31,30 @@ def _modules():
     ("folder", tr("媒体管理"), tr("集中管理截图与录屏文件：按设备和类型筛选，打开文件或所在目录，删除记录或文件。")),
     ("export", tr("文件传输"), tr("电脑与手机双向传输文件：可视化浏览手机目录、多文件选择、文件级进度、同名文件冲突处理，并支持把手机文件直接拖到电脑。")),
     ("list", tr("日志"), tr("实时查看运行日志，支持按级别筛选、搜索、清空界面、导出与打开日志目录。")),
-    ("settings", tr("设置"), tr("配置 ADB / scrcpy 工具路径、扫描间隔、默认参数、渲染后端，并检查软件更新。")),
+    ("settings", tr("设置"), tr("检测内置 ADB、配置 scrcpy 路径、扫描间隔、默认参数、渲染后端，并检查软件更新。")),
 ]
 
 def _steps_usb():
     return [
-    ("01", tr("使用支持数据传输的 USB 线连接手机"), tr("部分充电线没有数据针脚，建议使用原装线或确认支持文件传输的线。")),
-    ("02", tr("开启开发者选项与 USB 调试"), tr("设置 → 关于手机 → 连续点击「版本号」7 次；返回设置 → 开发者选项 → 打开「USB 调试」。")),
-    ("03", tr("允许这台电脑调试"), tr("插入 USB 后手机弹出「允许 USB 调试吗？」时，勾选「始终允许」并确定。")),
-    ("04", tr("等待 SmartCast 自动识别"), tr("设备管理页会自动出现设备卡片，点击「开始投屏」即可。")),
-]
+        ("01", tr("找到手机版本号"), tr("realme / OPPO 通常在「设置 → 关于本机 → 版本信息 → 版本号」。三星在「关于手机 → 软件信息 → 编译编号」，小米在「我的设备 → 全部参数与信息」中找 OS 或 MIUI 版本。菜单名称随系统版本变化。")),
+        ("02", tr("开启开发者模式"), tr("连续点按版本号或编译编号约 7 次，按提示输入锁屏密码，直到出现已进入开发者模式的提示。若提示已处于开发者模式，直接进行下一步。")),
+        ("03", tr("打开 USB 调试开关"), tr("返回设置，搜索「开发者选项」。realme 通常在「系统设置」或「其他设置」里。打开页面顶部总开关，找到「调试 → USB 调试」，开启并确认。无需开启无线调试或 OEM 解锁。")),
+        ("04", tr("连接并授权这台电脑"), tr("打开 SmartCast，解锁手机，用支持数据传输的 USB 线连接。若手机只充电，下拉通知栏点 USB 通知，选择「文件传输」。出现「允许 USB 调试吗？」时，仅对可信电脑点「允许」，无需勾选始终允许。")),
+        ("05", tr("在设备管理中开始投屏"), tr("点击「刷新」，找到对应型号，选择「USB 调试投屏」。无需联网。声音通常需要 Android 11 及以上，部分机型还需单独授权键鼠控制。")),
+        ("06", tr("没弹出授权提示怎么办？"), tr("保持手机解锁，重插数据线或更换 USB 接口。仍无效时，可在开发者选项中撤销 USB 调试授权再重连，这会清除此前信任的所有电脑。用完可关闭 USB 调试。")),
+    ]
+
+
+def _steps_apk():
+    return [
+        ("01", tr("在电脑打开接收页"), tr("在「设备管理」点击设备卡片上的「使用轻投屏 APK」。没有卡片也能用，进入「设备管理 → 网络连接设备 → 轻投屏 APK → 开始接收」。")),
+        ("02", tr("首次使用，安装轻投屏"), tr("在接收页点「打开 APK 所在文件夹」。将 AirCast.apk 通过 USB 文件传输复制到手机的 Download 文件夹，在手机文件管理器中打开并安装。需要 Android 8.0 及以上。若系统要求允许安装未知应用，仅为可信文件管理器临时开启，安装后关闭。")),
+        ("03", tr("选择一种连接方式"), tr("用数据线时，在手机设置搜索并手动开启「USB 网络共享」，等待电脑出现新的以太网地址。仅插线无法传送画面，电脑上网可能消耗手机流量。也可以让两端连接允许设备互访的 Wi-Fi，无需插线。")),
+        ("04", tr("核对编号，允许共享"), tr("手机打开「轻投屏」，点「重新查找电脑」，选择与电脑显示一致的编号。每次投屏都需在系统弹窗中允许共享。分享前请先收起隐私内容。")),
+        ("05", tr("找不到电脑怎么办？"), tr("在手机输入电脑接收页对应网卡的 IPv4 地址，再点「重新查找电脑」。USB 网络共享选新增的以太网地址，Wi-Fi 选 WLAN 地址。若校园网隔离设备或防火墙阻止连接，手动输入也可能无效。")),
+        ("06", tr("了解限制并结束投屏"), tr("一次仅接收一台手机的画面，无声音、反向控制、文件管理或熄屏投屏，受保护内容可能黑屏。手机点「停止共享」，电脑点「停止接收」。要切回 USB 调试，按方式一授权并刷新。")),
+    ]
+
 
 def _steps_wifi():
     return [
@@ -128,7 +138,7 @@ class GuidePage(QWidget):
         title_column.setSpacing(3)
         title = QLabel(tr("使用指南"))
         title.setObjectName("PageTitle")
-        subtitle = QLabel(tr("软件简介、功能模块、USB / Wi-Fi 连接、投屏操作与常见问题"))
+        subtitle = QLabel(tr("先选择投屏方式，再按步骤设置手机和电脑"))
         subtitle.setObjectName("PageSubtitle")
         title_column.addWidget(title)
         title_column.addWidget(subtitle)
@@ -144,9 +154,10 @@ class GuidePage(QWidget):
         layout.setSpacing(14)
 
         layout.addWidget(self._intro_card())
-        layout.addWidget(self._modules_card())
-        layout.addWidget(self._section(tr("USB 有线连接"), "phone", _steps_usb()))
+        layout.addWidget(self._section(tr("方式一 · USB 调试投屏（优先）"), "phone", _steps_usb()))
+        layout.addWidget(self._section(tr("方式二 · 轻投屏 APK（免调试）"), "screen", _steps_apk()))
         layout.addWidget(self._section(tr("Wi-Fi 网络连接（ADB TCP/IP）"), "wifi", _steps_wifi()))
+        layout.addWidget(self._modules_card())
         layout.addWidget(self._section(tr("投屏操作"), "screen", _steps_cast()))
         layout.addWidget(self._section(tr("文件传输（电脑 ↔ 手机）"), "export", _steps_transfer()))
         layout.addWidget(self._tips_card())
@@ -172,14 +183,14 @@ class GuidePage(QWidget):
         head_icon = QLabel()
         head_icon.setPixmap(icon("bolt", COLORS["accent_hover"], 20).pixmap(20, 20))
         head.addWidget(head_icon)
-        head_label = QLabel(tr("软件简介"))
+        head_label = QLabel(tr("我该选哪种投屏方式？"))
         head_label.setObjectName("GuideSectionTitle")
         head.addWidget(head_label)
         head.addStretch()
         layout.addLayout(head)
 
         text = QLabel(_intro())
-        text.setObjectName("Caption")
+        text.setObjectName("SectionDescription")
         text.setWordWrap(True)
         layout.addWidget(text)
         return card
@@ -254,7 +265,7 @@ class GuidePage(QWidget):
             heading_label = QLabel(heading)
             heading_label.setObjectName("InfoValue")
             detail_label = QLabel(detail)
-            detail_label.setObjectName("Caption")
+            detail_label.setObjectName("SectionDescription")
             detail_label.setWordWrap(True)
             text_column.addWidget(heading_label)
             text_column.addWidget(detail_label)
@@ -286,7 +297,7 @@ class GuidePage(QWidget):
             heading_label = QLabel(f"· {heading}")
             heading_label.setObjectName("InfoValue")
             detail_label = QLabel(detail)
-            detail_label.setObjectName("Caption")
+            detail_label.setObjectName("SectionDescription")
             detail_label.setWordWrap(True)
             row.addWidget(heading_label)
             row.addWidget(detail_label)

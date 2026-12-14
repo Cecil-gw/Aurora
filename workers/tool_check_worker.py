@@ -22,7 +22,7 @@ class ToolCheckThread(QThread):
             self._check_scrcpy()
 
     def _check_adb(self) -> None:
-        path = self.configured_path or resolve_tool("", "resources/adb", "adb")
+        path = resolve_tool("", "resources/adb", "adb")
         if not Path(path).is_file():
             self.result.emit("adb", False, f"找不到 ADB：{path}")
             return

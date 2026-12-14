@@ -80,7 +80,7 @@ class DeviceCard(QFrame):
         self.metrics_label.setWordWrap(True)
         layout.addWidget(self.metrics_label)
 
-        codec_title = QLabel(tr("视频编码"))
+        self.codec_title = codec_title = QLabel(tr("视频编码"))
         codec_title.setObjectName("InfoLabel")
         layout.addWidget(codec_title)
 
@@ -170,6 +170,9 @@ class DeviceCard(QFrame):
 
     @classmethod
     def _subtitle(cls, device: DeviceInfo) -> str:
+        if device.needs_aircast:
+            return {"unauthorized": tr("USB 调试待授权 · 可在手机上允许调试"),
+                    "offline": tr("ADB 离线 · 可重新连接数据线")}.get(device.state, tr("已识别 USB 设备 · 调试不可用"))
         mode = cls._connection_mode(device)
         suffix = f"{device.serial}" if device.connection_type == CONNECTION_WIFI else ""
         text = tr("{} · Android {} (SDK {}) · {} 连接").format(device.manufacturer, device.android_version, device.sdk, mode)
@@ -177,6 +180,8 @@ class DeviceCard(QFrame):
 
     @staticmethod
     def _metrics(device: DeviceInfo) -> str:
+        if device.needs_aircast:
+            return tr("轻投屏 APK 仅传画面。需手动开启 USB 网络共享或使用可互访的 Wi-Fi，并允许共享屏幕。")
         return f"{device.resolution} · {device.density} DPI"
 
     def update_device(self, device: DeviceInfo) -> None:
@@ -219,7 +224,15 @@ class DeviceCard(QFrame):
 
     def _refresh_presentation(self) -> None:
         state = self._cast_state
-        if state == "starting":
+        detected = self.device.needs_aircast
+        for widget in (self.codec_title, self.codec_label, self.codec_badge, self.details_button,
+                       self.transfer_button, self.settings_button, self.stop_button, self.copy_button):
+            widget.setVisible(not detected)
+        self.copy_button.setToolTip(tr("复制设备序列号"))
+        if detected:
+            self.status_label.setText(tr("轻投屏 APK"))
+            self.status_label.set_tone("success")
+        elif state == "starting":
             self.status_label.setText(tr("启动中"))
             self.status_label.set_tone("info")
         elif state == "stopping":
@@ -235,7 +248,7 @@ class DeviceCard(QFrame):
             self.status_label.setText(tr("检测中"))
             self.status_label.set_tone("info")
         elif self.device.state == "device":
-            self.status_label.setText(tr("已连接"))
+            self.status_label.setText(tr("USB 调试") if self.device.connection_type == CONNECTION_USB else tr("已连接"))
             self.status_label.set_tone("success")
         elif self.device.state == "unauthorized":
             self.status_label.setText(tr("未授权"))
@@ -253,7 +266,13 @@ class DeviceCard(QFrame):
             self.start_button.setText(tr("重新开始"))
         else:
             self.start_button.setText(tr("开始投屏"))
-        self.start_button.setEnabled(online and state in {"idle", "error"})
+        if detected:
+            self.start_button.setText(tr("使用轻投屏 APK"))
+        elif online and self.device.connection_type == CONNECTION_USB and state == "idle":
+            self.start_button.setText(tr("USB 调试投屏"))
+        self.start_button.setToolTip(tr("先用已授权的 USB 调试投屏，启动失败后切换到轻投屏 APK。")
+                                     if self.device.connection_type == CONNECTION_USB else "")
+        self.start_button.setEnabled(detected or (online and state in {"idle", "error"}))
         self.stop_button.setEnabled(state in {"starting", "running"})
         self.setProperty("casting", state in {"starting", "running"})
         self.disconnect_button.setVisible(self.device.connection_type == CONNECTION_WIFI)

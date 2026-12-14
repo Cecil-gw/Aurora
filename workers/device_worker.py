@@ -3,6 +3,7 @@ from PySide6.QtCore import QObject, Signal, QTimer, Slot
 from core.adb_manager import AdbError, AdbManager, RawDevice, is_server_fault
 from core.device_info import DeviceInfo, DeviceInfoReader
 from utils.logger import setup_logger
+from core.usb_discovery import merge_usb, usb_phones
 
 
 class DeviceWorker(QObject):
@@ -89,7 +90,7 @@ class DeviceWorker(QObject):
         """扫描设备；失败时自动恢复并重试。
 
         恢复链路：
-        1. 路径失效 → 重新解析 adb 路径（回退内置/系统 adb）
+        1. 路径失效 → 重新解析 adb 路径（回退内置 adb）
         2. 服务端故障 → 重启服务，仍失败则彻底重置
         3. 连续失败 3 次 → 无论错误类型都强制恢复一次
         """
@@ -125,6 +126,11 @@ class DeviceWorker(QObject):
             return  # 上一轮扫描还没结束，跳过本次定时触发
         self._scanning = True
         try:
+            try:
+                phones = usb_phones()
+            except (OSError, AttributeError):
+                self.logger.exception("Windows USB discovery failed")
+                phones = []
             raw_devices = self._scan_devices()
             self._failure_streak = 0
             self._recovery_level = 0
@@ -146,12 +152,12 @@ class DeviceWorker(QObject):
             for serial in list(self.cache):
                 if serial not in {item.serial for item in current}:
                     del self.cache[serial]
-            self.devices_changed.emit(current, "设备扫描完成")
+            self.devices_changed.emit(merge_usb(current, phones), "设备扫描完成")
         except AdbError as error:
             if str(error) != self._last_error:
                 self.logger.warning("Device scan failed: %s", error)
                 self._last_error = str(error)
-            self.devices_changed.emit(list(self.cache.values()), str(error))
+            self.devices_changed.emit(merge_usb(list(self.cache.values()), phones), str(error))
             self._apply_backoff()
         finally:
             self._scanning = False

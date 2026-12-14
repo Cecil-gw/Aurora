@@ -9,6 +9,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QFrame,
+    QStackedWidget,
+    QWidget,
     QVBoxLayout,
 )
 
@@ -19,6 +22,7 @@ from ui.theme import COLORS
 
 
 class NetworkConnectDialog(QDialog):
+    aircast_requested = Signal()
     connect_requested = Signal(str, int)
     disconnect_requested = Signal(str, int)
     scan_requested = Signal()
@@ -39,6 +43,68 @@ class NetworkConnectDialog(QDialog):
         title = QLabel(tr("连接网络设备"))
         title.setObjectName("PageTitle")
         layout.addWidget(title)
+        modes = QFrame()
+        modes.setObjectName("ConfigTabs")
+        row = QHBoxLayout(modes)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(4)
+        layout.addWidget(modes)
+        self.tabs = QStackedWidget()
+        layout.addWidget(self.tabs)
+        adb, wireless = QWidget(), QWidget()
+        self.mode_buttons = []
+        for index, (page, name) in enumerate(((adb, tr("ADB 网络连接")), (wireless, tr("轻投屏 APK")))):
+            self.tabs.addWidget(page)
+            button = QPushButton(name)
+            button.setObjectName("PanelTab")
+            button.setAutoDefault(False)
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(lambda _, i=index: self.tabs.setCurrentIndex(i))
+            self.mode_buttons.append(button)
+            row.addWidget(button, 1)
+        self.tabs.currentChanged.connect(self._update_mode)
+        self._update_mode(0)
+
+        cast = QVBoxLayout(wireless)
+        cast.setContentsMargins(0, 0, 0, 0)
+        cast.setSpacing(12)
+        card = QFrame()
+        card.setObjectName("Card")
+        steps = QVBoxLayout(card)
+        steps.setContentsMargins(16, 16, 16, 16)
+        steps.setSpacing(12)
+        heading = QLabel(tr("免调试共享屏幕"))
+        heading.setObjectName("CardTitle")
+        steps.addWidget(heading)
+        note = QLabel(tr("Android 8.0 及以上 · 仅画面，无声音和反向控制"))
+        note.setObjectName("PageSubtitle")
+        steps.addWidget(note)
+        for n, text in enumerate((tr("开启 USB 网络共享，或连接可互访的 Wi-Fi。"),
+                                  tr("点击「开始接收」，查看电脑编号。"),
+                                  tr("手机打开轻投屏，选择相同编号并允许共享。")), 1):
+            step = QHBoxLayout()
+            step.setSpacing(10)
+            number = QLabel(str(n), alignment=Qt.AlignCenter)
+            number.setFixedSize(26, 26)
+            number.setStyleSheet(f"background:{COLORS['accent_soft']};color:{COLORS['accent_pressed']};border-radius:13px;font-weight:600")
+            step.addWidget(number)
+            line = QLabel(text)
+            line.setWordWrap(True)
+            step.addWidget(line, 1)
+            steps.addLayout(step)
+        cast.addWidget(card)
+        hint = QLabel(tr("USB 网络共享可能消耗手机流量。校园网隔离可能导致连接失败。安装与使用限制见「使用指南」。"))
+        hint.setObjectName("SectionDescription")
+        hint.setWordWrap(True)
+        cast.addWidget(hint)
+        cast.addStretch()
+        self.receive_button = QPushButton(tr("开始接收"))
+        self.receive_button.setObjectName("PrimaryButton")
+        self.receive_button.setCursor(Qt.PointingHandCursor)
+        self.receive_button.clicked.connect(self._aircast)
+        cast.addWidget(self.receive_button)
+        layout = QVBoxLayout(adb)
+        layout.setSpacing(12)
         subtitle = QLabel(tr("通过 ADB TCP/IP 连接同一局域网内的 Android 手机"))
         subtitle.setObjectName("PageSubtitle")
         layout.addWidget(subtitle)
@@ -115,6 +181,17 @@ class NetworkConnectDialog(QDialog):
 
         self.address_edit.returnPressed.connect(self._submit)
         self.port_edit.returnPressed.connect(self._submit)
+
+    def _update_mode(self, index):
+        for i, button in enumerate(self.mode_buttons):
+            button.setProperty("active", i == index)
+            button.style().unpolish(button)
+            button.style().polish(button)
+
+    def _aircast(self):
+        if not self._busy:
+            self.accept()
+            self.aircast_requested.emit()
 
     @staticmethod
     def _field_label(text: str) -> QLabel:

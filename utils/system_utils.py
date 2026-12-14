@@ -33,6 +33,8 @@ def resource_path(relative: str) -> Path:
 
 
 def resolve_tool(configured: str, embedded_dir: str, name: str) -> str:
+    if name == "adb":
+        return str(resource_path("resources/adb/adb.exe"))
     if configured:
         return configured
     embedded = resource_path(embedded_dir) / (name + ".exe")

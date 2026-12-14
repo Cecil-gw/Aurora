@@ -6,6 +6,7 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[
+        ("AirCast/AirCast.apk", "AirCast"),
         # adb 只带运行必需的 3 个文件（其余 platform-tools 工具与投屏无关）
         ('resources/adb/adb.exe', 'resources/adb'),
         ('resources/adb/AdbWinApi.dll', 'resources/adb'),

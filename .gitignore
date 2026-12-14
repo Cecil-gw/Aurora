@@ -45,3 +45,8 @@ cache/
 _token.txt
 
 # debug scraps\n_head_mw.py\n_v.py\n_verify2.py\n_who*.py\n_dbg*.py\n_dbg*.log
+
+# Local instance deployment artifacts
+/release/SmartCastServer.tar.gz
+/release/repair-debian.sh
+/server/SmartCastServer/private/

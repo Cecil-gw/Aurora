@@ -47,7 +47,8 @@ class AppListThread(QThread):
         # 安装版：scrcpy 与 adb 分处不同目录，必须显式提供 ADB 环境变量，
         # 并把工作目录切到 scrcpy 所在目录，否则 scrcpy 找不到 adb 直接失败
         env = dict(os.environ)
-        env.setdefault("ADB", str(_Path(self.scrcpy_path).parent / "adb.exe"))
+        from utils.system_utils import resolve_tool
+        env["ADB"] = resolve_tool("", "resources/adb", "adb")
         cwd = str(_Path(self.scrcpy_path).parent)
         try:
             result = subprocess.run(

@@ -1,0 +1,10 @@
+/android-15/
+/android-35/
+/classes/
+/*.zip
+/*.jar
+/*.jks
+/*.apk
+/*.idsig
+/*.dex
+!AirCastReceiver.spec
