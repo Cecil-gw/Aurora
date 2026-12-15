@@ -120,6 +120,15 @@ class MediaManager:
             )
         )
 
+    def save_remote_frame(self, frame, serial):
+        directory = self.device_media_dir(MEDIA_TYPE_SCREENSHOT, "WebRTC")
+        path = self.unique_path(directory, "SmartCast", ".png")
+        if not frame.save(str(path), "PNG"):
+            raise OSError("无法保存远程截图")
+        return self.add_record(MediaRecord(
+            path.name, str(path), MEDIA_TYPE_SCREENSHOT, "WebRTC", serial,
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"), path.stat().st_size))
+
     # ------------- recording -------------
     def start_recording(self, serial: str, device_name: str, scrcpy_path: str) -> MediaRecord:
         if serial in self.recording_processes:

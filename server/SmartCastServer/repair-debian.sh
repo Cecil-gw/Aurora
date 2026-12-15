@@ -25,11 +25,10 @@ fi
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends coturn python3-aiohttp curl openssl
 umask 077
 /usr/bin/python3 -c 'from aiohttp import web'
-grep -q '/run/keys/server.key' server.py
+grep -q 'CREDENTIALS_DIRECTORY' server.py
 openssl x509 -in private/server.crt -noout -checkend 60
 install -d -m 755 /usr/local/lib/smartcast
-sed 's|"/run/keys/server.crt", "/run/keys/server.key"|os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "server.crt"), os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "server.key")|' server.py > /usr/local/lib/smartcast/signal_server.py
-chmod 644 /usr/local/lib/smartcast/signal_server.py
+install -m 644 server.py /usr/local/lib/smartcast/signal_server.py
 /usr/bin/python3 -m py_compile /usr/local/lib/smartcast/signal_server.py
 for role in signal turn; do
   unit=/etc/systemd/system/smartcast-$role.service
@@ -50,6 +49,8 @@ UMask=0077
 EOF
   if [[ $role == signal ]]; then
     cat >> "$unit" <<'EOF'
+StateDirectory=smartcast-access
+StateDirectoryMode=0700
 EnvironmentFile=/opt/smartcast/private/service.env
 LoadCredential=server.crt:/opt/smartcast/private/server.crt
 LoadCredential=server.key:/opt/smartcast/private/server.key

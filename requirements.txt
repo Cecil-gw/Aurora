@@ -3,3 +3,9 @@ PyInstaller>=6.6.0
 pyaxmlparser
 av>=13
 cryptography>=42
+aiortc>=1.14,<2
+aiohttp>=3.11,<4
+
+dxcam==0.3.0; sys_platform == "win32"
+opencv-python>=4.8; sys_platform == "win32"
+qrcode>=8,<9

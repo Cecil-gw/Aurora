@@ -16,7 +16,7 @@ class TitleBar(QFrame):
     maximize_toggled = Signal()
     close_requested = Signal()
 
-    def __init__(self, title: str = "SmartCast", parent=None) -> None:
+    def __init__(self, title: str = "Aurora", parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("TitleBar")
         self.setFixedHeight(40)

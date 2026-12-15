@@ -20,13 +20,21 @@ public class Cast extends Service {
  volatile Socket socket;
  volatile ParcelFileDescriptor usb;
  MediaProjection projection;
+ Remote remote;
  public IBinder onBind(Intent i){return null;}
  public int onStartCommand(Intent i,int flags,int id){
+  if(i!=null&&"stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
   if(active)return START_NOT_STICKY;
   active=true;
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("cast","屏幕共享",2));
-  startForeground(1,new Notification.Builder(this,"cast").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("轻投屏 · 正在共享屏幕").setContentText("点此返回并停止共享").setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).build());
+  startForeground(1,new Notification.Builder(this,"cast").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle(i.getBooleanExtra("remote",false)?"Sìglow · 电脑正在控制手机":"Sìglow · 正在共享屏幕").addAction(android.R.drawable.ic_delete,"停止共享",PendingIntent.getService(this,1,new Intent(this,Cast.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)).setContentText("点此返回并停止共享").setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).build());
   try{
+   if(i.getBooleanExtra("remote",false)){
+    remote=Remote.current;
+    if(remote==null)stopSelf();
+    else remote.start(this,(Intent)i.getParcelableExtra("data"));
+    return START_NOT_STICKY;
+   }
    projection=getSystemService(MediaProjectionManager.class).getMediaProjection(-1,(Intent)i.getParcelableExtra("data"));
    projection.registerCallback(new MediaProjection.Callback(){public void onStop(){stopSelf();}},new Handler(getMainLooper()));
    new Thread(()->stream(i)).start();
@@ -35,6 +43,7 @@ public class Cast extends Service {
  }
  public void onDestroy(){
   active=false;done=true;
+  if(remote!=null)remote.finish("已停止共享");
   new Thread(()->{try{if(socket!=null)socket.close();if(usb!=null)usb.close();}catch(Exception ignored){}}).start();
   if(projection!=null)projection.stop();super.onDestroy();
  }

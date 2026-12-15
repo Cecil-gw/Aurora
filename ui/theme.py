@@ -434,7 +434,7 @@ QLabel#StepBadge {{
 }}
 """
 
-# Compatibility name retained for older imports; SmartCast now always uses the light theme.
+# Compatibility name retained for older imports; Aurora now always uses the light theme.
 DARK_STYLE = LIGHT_STYLE
 
 

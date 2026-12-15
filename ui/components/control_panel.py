@@ -20,6 +20,9 @@ from ui.components.square_button import SquareActionButton
 from ui.icons import icon
 from ui.theme import COLORS
 
+REMOTE_SERIAL = "@smartcast-remote"
+
+
 def _actions():
     return (
         ("back", tr("返回"), "back"),
@@ -140,10 +143,21 @@ class ControlPanelCard(QFrame):
         self.serial = serial
         enabled = bool(serial)
         for button in self.buttons:
+            button.setToolTip("")
             button.setEnabled(enabled)
         self.hint.setText(
             tr("当前设备：{}").format(device_name) if enabled else tr("连接设备后可在此直接控制手机")
         )
+
+
+    def set_remote(self, volume):
+        self.set_device(REMOTE_SERIAL, tr("远程手机 · WebRTC"))
+        for button, (action, _, _) in zip(self.buttons, _actions()):
+            enabled = action in ("back", "home", "recent") or (
+                volume and action in ("volume_up", "volume_down", "mute"))
+            button.setEnabled(enabled)
+            if not enabled:
+                button.setToolTip(tr("当前远程会话不支持此操作"))
 
 
 class ScreenControlCard(QFrame):
@@ -259,8 +273,15 @@ class ScreenControlCard(QFrame):
     def set_device(self, serial: str | None) -> None:
         self.serial = serial
         enabled = bool(serial)
+        self.auto_box.setEnabled(enabled)
         for widget in self._extra_widgets:
             widget.setEnabled(enabled)
+        if serial == REMOTE_SERIAL:
+            for widget in self._extra_widgets + [self.auto_box]:
+                widget.setEnabled(widget in (self._fullscreen_button, self._screenshot_button))
+            self.value_label.setText("—")
+            self.set_recording(False)
+            return
         if not enabled:
             self.slider.setValue(1)
             self.value_label.setText("—")

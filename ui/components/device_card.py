@@ -181,7 +181,7 @@ class DeviceCard(QFrame):
     @staticmethod
     def _metrics(device: DeviceInfo) -> str:
         if device.needs_aircast:
-            return tr("轻投屏 APK 仅传画面。需手动开启 USB 网络共享或使用可互访的 Wi-Fi，并允许共享屏幕。")
+            return tr("Sìglow APK 仅传画面。需手动开启 USB 网络共享或使用可互访的 Wi-Fi，并允许共享屏幕。")
         return f"{device.resolution} · {device.density} DPI"
 
     def update_device(self, device: DeviceInfo) -> None:
@@ -230,7 +230,7 @@ class DeviceCard(QFrame):
             widget.setVisible(not detected)
         self.copy_button.setToolTip(tr("复制设备序列号"))
         if detected:
-            self.status_label.setText(tr("轻投屏 APK"))
+            self.status_label.setText(tr("Sìglow APK"))
             self.status_label.set_tone("success")
         elif state == "starting":
             self.status_label.setText(tr("启动中"))
@@ -267,10 +267,10 @@ class DeviceCard(QFrame):
         else:
             self.start_button.setText(tr("开始投屏"))
         if detected:
-            self.start_button.setText(tr("使用轻投屏 APK"))
+            self.start_button.setText(tr("使用Sìglow APK"))
         elif online and self.device.connection_type == CONNECTION_USB and state == "idle":
             self.start_button.setText(tr("USB 调试投屏"))
-        self.start_button.setToolTip(tr("先用已授权的 USB 调试投屏，启动失败后切换到轻投屏 APK。")
+        self.start_button.setToolTip(tr("先用已授权的 USB 调试投屏，启动失败后切换到Sìglow APK。")
                                      if self.device.connection_type == CONNECTION_USB else "")
         self.start_button.setEnabled(detected or (online and state in {"idle", "error"}))
         self.stop_button.setEnabled(state in {"starting", "running"})

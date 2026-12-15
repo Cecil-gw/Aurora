@@ -32,13 +32,13 @@ class SettingsDialog(QDialog):
 
     def __init__(self, config: ConfigManager, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("SmartCast 设置"))
+        self.setWindowTitle(tr("Aurora 设置"))
         self.resize(620, 420)
         self.config = config
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 18)
         layout.setSpacing(12)
-        title = QLabel(tr("SmartCast 设置"))
+        title = QLabel(tr("Aurora 设置"))
         title.setObjectName("PageTitle")
         subtitle = QLabel(tr("完整的分类设置请在主窗口右上角打开设置页。"))
         subtitle.setObjectName("PageSubtitle")

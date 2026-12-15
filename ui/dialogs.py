@@ -38,7 +38,7 @@ class FaqDialog(QDialog):
             ("02", tr("开启开发者选项与 USB 调试"), tr("设置 → 关于手机 → 连续点击版本号；然后在开发者选项中开启 USB 调试。")),
             ("03", tr("允许这台电脑调试"), tr("手机弹出“允许 USB 调试吗？”时勾选始终允许并确认。若已拒绝，可撤销 USB 调试授权后重连。")),
             ("04", tr("切换 USB 连接模式"), tr("将 USB 用途从“仅充电”切换到“文件传输（MTP）”，等待设备重新出现。")),
-            ("05", tr("仍未识别时重新扫描"), tr("SmartCast 会使用内置 ADB。点击下方“重新扫描”触发一次手动检测。")),
+            ("05", tr("仍未识别时重新扫描"), tr("Aurora 会使用内置 ADB。点击下方“重新扫描”触发一次手动检测。")),
         ]
         for number, heading, description in steps:
             layout.addWidget(self._step(number, heading, description))

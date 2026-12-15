@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-DIST = ROOT / "dist" / "SmartCast"
+DIST = ROOT / "dist" / "Aurora"
 INTERNAL = DIST / "_internal"
 
 # 依据源码实际 import 情况核实的无用 Qt 组件（app 为纯 QtWidgets + QtSvg）
@@ -62,7 +62,7 @@ def main() -> int:
     print(f"cleaned {saved / 1048576:.1f} MB")
     iscc = Path.home() / "AppData/Local/Programs/Inno Setup 6/ISCC.exe"
     run([str(iscc), "SmartCast.iss"])
-    setup = ROOT / "dist" / "SmartCastSetup.exe"
+    setup = ROOT / "dist" / "AuroraSetup.exe"
     print(f"installer: {setup} ({setup.stat().st_size / 1048576:.1f} MB)")
     return 0
 

@@ -127,7 +127,7 @@ class DevicePage(QWidget):
         self.stop_receiver.clicked.connect(self.toggle_aircast)
         self.stop_receiver.hide()
         self.apk_folder = QPushButton(tr("打开 APK 所在文件夹"))
-        self.apk_folder.clicked.connect(self._open_apk_folder)
+        self.apk_folder.clicked.connect(self.open_apk_folder)
         self.apk_folder.hide()
         actions = QHBoxLayout()
         actions.addStretch()
@@ -137,13 +137,13 @@ class DevicePage(QWidget):
         root.addLayout(actions)
         self._last_width = 0
 
-    def _open_apk_folder(self):
+    def open_apk_folder(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
         from utils.system_utils import resource_path
-        apk = resource_path("AirCast/AirCast.apk")
+        apk = resource_path("AirCast/Sìglow.apk")
         if not apk.is_file() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(apk.parent))):
-            QMessageBox.warning(self, tr("轻投屏"), tr("无法打开安装包目录") + f"\n{apk}")
+            QMessageBox.warning(self, tr("Sìglow"), tr("无法打开安装包目录") + f"\n{apk}")
 
     def toggle_aircast(self, *, reason=""):
         if self.receiver is not None:
@@ -152,6 +152,7 @@ class DevicePage(QWidget):
             self.receiver.stop()
             self.receiver = self.last_frame = None
             self.screen.clear()
+            self.screen.setTextFormat(Qt.RichText)
             self.stack.setCurrentWidget(self.scroll if self._devices else self.empty_state)
             self.stop_receiver.hide()
             self.apk_folder.hide()
@@ -161,7 +162,7 @@ class DevicePage(QWidget):
             receiver = Receiver()
             receiver.start()
         except (ImportError, OSError) as exc:
-            QMessageBox.warning(self, tr("无法启动轻投屏"), str(exc))
+            QMessageBox.warning(self, tr("无法启动Sìglow"), str(exc))
             return
         self.receiver = receiver
         self.stop_receiver.show()
@@ -186,8 +187,8 @@ class DevicePage(QWidget):
         ips = [escape(ip) for ip in ips]
         text = (
             f"<div style='color:{COLORS['muted']};font-size:14px'>"
-            f"<p style='font-size:18px;color:{COLORS['text']}'><b>{escape(self._reason)}{tr('等待轻投屏 APK 连接')}</b></p>"
-            f"<p>{tr('手机开启 USB 网络共享或连接可互访的 Wi-Fi。打开轻投屏，核对编号并允许共享。')}</p>"
+            f"<p style='font-size:18px;color:{COLORS['text']}'><b>{escape(self._reason)}{tr('等待Sìglow APK 连接')}</b></p>"
+            f"<p>{tr('手机开启 USB 网络共享或连接可互访的 Wi-Fi。打开Sìglow，核对编号并允许共享。')}</p>"
             f"<p style='font-size:32px;color:{COLORS['accent_pressed']}'><b>"
             f"{self.receiver.pin[:6]} &nbsp; {self.receiver.pin[6:12]}</b></p>"
             f"<p>{tr('仅传画面，不含声音和反向控制。USB 网络共享可能消耗移动流量。')}</p>"
@@ -202,15 +203,17 @@ class DevicePage(QWidget):
         if self.receiver is None:
             return
         frame = self.receiver.frame
-        size = self.screen.size()
+        ratio = self.screen.devicePixelRatioF()
+        size = self.screen.size() * ratio
         if frame is self.last_frame and (frame is None or size == self.last_size):
             return
         self.last_frame, self.last_size = frame, size
         if frame is None:
             self.screen.setText(self.wait_text)
         else:
-            self.screen.setPixmap(QPixmap.fromImage(frame).scaled(
-                size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            image = frame.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            image.setDevicePixelRatio(ratio)
+            self.screen.setPixmap(QPixmap.fromImage(image))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

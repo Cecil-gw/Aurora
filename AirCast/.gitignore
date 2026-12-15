@@ -8,3 +8,8 @@
 /*.idsig
 /*.dex
 !AirCastReceiver.spec
+
+/deps/
+/assets/remote.json
+/lib/
+/rtc-build/

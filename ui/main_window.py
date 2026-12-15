@@ -76,6 +76,7 @@ from ui.pages.media_page import MediaPage
 from ui.pages.sessions_page import SessionsPage
 from ui.pages.transfer_page import TransferPage
 from ui.pages.log_page import LogPage
+from ui.components.control_panel import REMOTE_SERIAL
 from ui.pages.overview_page import OverviewPage
 from ui.pages.settings_page import SettingsPage
 from ui.settings_dialog import DeviceSettingsDialog
@@ -155,6 +156,7 @@ class MainWindow(QMainWindow):
         self._screen_backups: dict[str, ScreenBackup] = {}
         self._screen_threads: dict[str, ScreenCommandThread] = {}
         self._control_threads: dict[str, ControlCommandThread] = {}
+        self.remote_window = None
         self._network_dialog: NetworkConnectDialog | None = None
         self._network_threads: set = set()
         self.update_manager = UpdateManager(APP_VERSION)
@@ -197,10 +199,10 @@ class MainWindow(QMainWindow):
             grip.raise_()
         self._setup_tray()
         self._setup_update_checker()
-        self.logger.info("SmartCast UI ready")
+        self.logger.info("Aurora UI ready")
 
     def _build_ui(self) -> None:
-        self.setWindowTitle("SmartCast")
+        self.setWindowTitle("Aurora")
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAcceptDrops(True)  # 支持把文件拖进窗口发送到手机
@@ -220,7 +222,7 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(content)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        self.title_bar = TitleBar("SmartCast")
+        self.title_bar = TitleBar("Aurora")
         root.addWidget(self.title_bar)
         self.header = _NullHeaderBar()
 
@@ -776,6 +778,12 @@ class MainWindow(QMainWindow):
             self._begin_cast_scan_mode()
 
     def _toggle_fullscreen(self, serial: str) -> None:
+        if serial == REMOTE_SERIAL:
+            if self.remote_window:
+                self.remote_window.toggle_fullscreen()
+                self.remote_window.raise_()
+                self.remote_window.activateWindow()
+            return
         if not self.scrcpy.is_running(serial):
             self.toast.show_message(tr("该设备当前没有投屏会话"), "warning")
             return
@@ -790,6 +798,15 @@ class MainWindow(QMainWindow):
             self.sessions_page.refresh_sessions(list(self.scrcpy.sessions.values()))
 
     def _take_screenshot(self, serial: str) -> None:
+        if serial == REMOTE_SERIAL:
+            frame = self.remote_window.receiver.frame if self.remote_window else None
+            if frame is not None:
+                try:
+                    record = self.media.save_remote_frame(frame, serial)
+                    self._on_screenshot_done(serial, record, None)
+                except OSError as exc:
+                    self._on_screenshot_done(serial, None, str(exc))
+            return
         device = self.current_devices.get(serial)
         if device is None:
             self.toast.show_message(tr("设备不在线，无法截图"), "error")
@@ -920,6 +937,13 @@ class MainWindow(QMainWindow):
             toolbar.move(x, top + height + 4)
 
     def _run_device_control(self, serial: str, action: str) -> None:
+        if serial == REMOTE_SERIAL:
+            if self.remote_window and self.remote_window.receiver.frame is not None:
+                receiver = self.remote_window.receiver
+                if action in ("back", "home", "recent") or (
+                        receiver.volume_supported and action in ("volume_up", "volume_down", "mute")):
+                    receiver.send_control({"action": "recents" if action == "recent" else action})
+            return
         if serial in self._control_threads:
             self.toast.show_message(tr("该设备正在执行控制操作，请稍候"), "warning")
             return
@@ -937,9 +961,36 @@ class MainWindow(QMainWindow):
         self.toast.show_message(f"{result.serial}：{result.message}", tone)
         self.status_bar.set_message(f"{result.serial}：{result.message}", tone)
 
+    def start_remote(self, token):
+        if self.remote_window is not None:
+            if self.remote_window.isMinimized():
+                self.remote_window.showNormal()
+            self.remote_window.raise_()
+            self.remote_window.activateWindow()
+            return
+        try:
+            from core.remote_receiver import RemoteReceiver
+            from ui.remote_window import RemoteWindow
+            receiver = RemoteReceiver(token, viewer_pairing=True, remember=getattr(self._network_dialog,"save_token",False), share=self._network_dialog.direction.currentIndex() == 1)
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            QMessageBox.warning(self, tr("远程投屏"), str(exc))
+            return
+        self.remote_window = RemoteWindow(receiver, self.device_page.open_apk_folder)
+        self.remote_window.controls_changed.connect(self.overview_page.set_remote_active)
+        self.remote_window.closed.connect(self._remote_closed)
+        self.remote_window.show()
+        receiver.start()
+
+    def _remote_closed(self):
+        self.overview_page.set_remote_active(False)
+        self.remote_window = None
+        if self._network_dialog is not None:
+            self._network_dialog.set_remote_active(False)
+
     def open_network_dialog(self) -> None:
         if self._network_dialog is None:
             self._network_dialog = NetworkConnectDialog(self, list(self.current_devices.values()))
+            self._network_dialog.remote_requested.connect(self.start_remote)
             self._network_dialog.aircast_requested.connect(self.device_page.toggle_aircast)
             self._network_dialog.connect_requested.connect(self._connect_network_device)
             self._network_dialog.disconnect_requested.connect(self._disconnect_from_dialog)
@@ -949,6 +1000,7 @@ class MainWindow(QMainWindow):
             self._network_dialog.set_busy(False)
             self._network_dialog.set_scanning(False)
             self._network_dialog.set_restarting(False)
+        self._network_dialog.set_remote_active(self.remote_window is not None)
         receiving = self.device_page.receiver is not None
         self._network_dialog.receive_button.setText(tr("停止接收") if receiving else tr("开始接收"))
         if receiving:
@@ -1240,7 +1292,7 @@ class MainWindow(QMainWindow):
 
         icon_path = resource_path("resources/assets/app-icon.ico")
         self.tray = QSystemTrayIcon(QIcon(str(icon_path)), self)
-        self.tray.setToolTip("SmartCast")
+        self.tray.setToolTip("Aurora")
 
         menu = QMenu()
         show_action = menu.addAction(tr("显示主窗口"))
@@ -1248,12 +1300,12 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         adb_action = menu.addAction(tr("重启 ADB 服务"))
         adb_action.triggered.connect(self._tray_restart_adb)
-        restart_action = menu.addAction(tr("重启 SmartCast"))
+        restart_action = menu.addAction(tr("重启 Aurora"))
         restart_action.triggered.connect(self._restart_app)
         log_action = menu.addAction(tr("打开日志目录"))
         log_action.triggered.connect(self.open_logs)
         menu.addSeparator()
-        quit_action = menu.addAction(tr("退出 SmartCast"))
+        quit_action = menu.addAction(tr("退出 Aurora"))
         quit_action.triggered.connect(self._quit_from_tray)
 
         self.tray.setContextMenu(menu)
@@ -1280,13 +1332,13 @@ class MainWindow(QMainWindow):
         self._network_threads.add(thread)
         thread.start()
         if hasattr(self, "tray"):
-            self.tray.showMessage("SmartCast", tr("正在重启 ADB 服务…"), QSystemTrayIcon.Information, 2000)
+            self.tray.showMessage("Aurora", tr("正在重启 ADB 服务…"), QSystemTrayIcon.Information, 2000)
 
     def _on_tray_restart_result(self, ok: bool, message: str) -> None:
         text = tr("ADB 服务已启动") if ok else tr("ADB 重启失败：{}").format(message)
         if hasattr(self, "tray"):
             self.tray.showMessage(
-                "SmartCast", text,
+                "Aurora", text,
                 QSystemTrayIcon.Information if ok else QSystemTrayIcon.Warning,
                 3000,
             )
@@ -1712,7 +1764,7 @@ class MainWindow(QMainWindow):
         self.toast.show_message(tr("发现新版本 v{}，可在设置中下载").format(info.version), "success", 5000)
         if hasattr(self, "tray") and not manual:
             self.tray.showMessage(
-                tr("SmartCast 有可用更新"),
+                tr("Aurora 有可用更新"),
                 tr("新版本 v{} 已发布，可在设置页打开下载。").format(info.version),
                 QSystemTrayIcon.Information,
                 5000,
@@ -1722,7 +1774,7 @@ class MainWindow(QMainWindow):
             box = QMessageBox(self)
             box.setWindowTitle(tr("发现新版本"))
             box.setIcon(QMessageBox.Information)
-            box.setText(tr("SmartCast v{} 已发布").format(info.version))
+            box.setText(tr("Aurora v{} 已发布").format(info.version))
             box.setInformativeText(notes)
             download_btn = box.addButton(tr("打开下载页"), QMessageBox.AcceptRole)
             box.addButton(tr("稍后"), QMessageBox.RejectRole)
@@ -2005,7 +2057,7 @@ class MainWindow(QMainWindow):
             self.hide()
             if not getattr(self, "_tray_hint_shown", False):
                 self.tray.showMessage(
-                    "SmartCast",
+                    "Aurora",
                     tr("已最小化到托盘。双击图标可重新打开，右键可重启 ADB 或退出。"),
                     QSystemTrayIcon.Information,
                     4000,
@@ -2015,6 +2067,10 @@ class MainWindow(QMainWindow):
 
         # UI 定时器与动画先停，避免窗口销毁后仍有回调
         try:
+            if self.remote_window is not None:
+                self.remote_window.close()
+            if self.device_page.receiver is not None:
+                self.device_page.toggle_aircast()
             self._toolbar_timer.stop()
             for toolbar in list(self._cast_toolbars.values()):
                 toolbar.close()

@@ -6,7 +6,8 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[
-        ("AirCast/AirCast.apk", "AirCast"),
+        ("AirCast/Public.apk", "AirCast"),
+
         # adb 只带运行必需的 3 个文件（其余 platform-tools 工具与投屏无关）
         ('resources/adb/adb.exe', 'resources/adb'),
         ('resources/adb/AdbWinApi.dll', 'resources/adb'),
@@ -16,14 +17,15 @@ a = Analysis(
         ('resources/assets', 'resources/assets'),
         ('resources/app_icons', 'resources/app_icons'),
     ],
-    hiddenimports=["pyaxmlparser"],
+    hiddenimports=["pyaxmlparser", "aiortc", "aioice", "pylibsrtp"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["PyQt6", "PyQt5", "PySide2", "IPython", "jupyter", "matplotlib", "pytest", "tkinter", "pandas", "scipy", "torch", "notebook", "jedi"],
     noarchive=False,
     optimize=0,
 )
+a.datas = [("AirCast/Sìglow.apk", src, typ) if name.replace(chr(92),"/")=="AirCast/Public.apk" else (name,src,typ) for name,src,typ in a.datas]
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -31,7 +33,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='SmartCast',
+    name='Aurora',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -51,5 +53,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='SmartCast',
+    name='Aurora',
 )

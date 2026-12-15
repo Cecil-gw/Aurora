@@ -128,7 +128,7 @@ class SettingsPage(QWidget):
         return section
 
     def _build_adb_section(self) -> QWidget:
-        section = SettingsSection(tr("ADB 配置"), tr("仅使用 SmartCast 内置的 ADB。"), "usb")
+        section = SettingsSection(tr("ADB 配置"), tr("仅使用 Aurora 内置的 ADB。"), "usb")
         row = QHBoxLayout()
         row.setSpacing(8)
         self.adb_edit = QLineEdit()

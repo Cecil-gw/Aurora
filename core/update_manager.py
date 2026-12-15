@@ -93,7 +93,7 @@ class UpdateManager:
 
         installer_url = ""
         for asset in payload.get("assets") or []:
-            if isinstance(asset, dict) and asset.get("name") == "SmartCastSetup.exe":
+            if isinstance(asset, dict) and asset.get("name") in ("AuroraSetup.exe","SmartCastSetup.exe"):
                 installer_url = str(asset.get("browser_download_url") or "").strip()
                 break
         return UpdateInfo(
@@ -144,7 +144,7 @@ class UpdateManager:
         ).strip()
         installer_url = (
             f"https://github.com/{UPDATE_REPOSITORY}/releases/download/"
-            f"{tag_name}/SmartCastSetup.exe"
+            f"{tag_name}/" + ("AuroraSetup.exe" if is_newer_version(latest_version,"1.3.0") else "SmartCastSetup.exe")
         )
         return UpdateInfo(
             version=latest_version,

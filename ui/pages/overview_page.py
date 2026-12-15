@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from core.device_info import DeviceInfo
 from ui.components.common import StatusPill
-from ui.components.control_panel import ControlPanelCard, ScreenControlCard
+from ui.components.control_panel import ControlPanelCard, ScreenControlCard, REMOTE_SERIAL
 from ui.icons import icon
 from ui.theme import COLORS
 
@@ -56,6 +56,7 @@ class OverviewPage(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.remote_active = False
         self.primary_serial: str | None = None
         self._device: DeviceInfo | None = None
         self._codecs: list = []
@@ -279,7 +280,7 @@ class OverviewPage(QWidget):
         online = device.state == "device"
         if device.needs_aircast:
             online = True
-            start_btn = QPushButton(tr("轻投屏 APK"))
+            start_btn = QPushButton(tr("Sìglow APK"))
         else:
             start_btn = QPushButton(tr("开始投屏") if online else tr("不可用"))
         start_btn.setObjectName("PrimaryButton")
@@ -314,21 +315,31 @@ class OverviewPage(QWidget):
                 panel.setMaximumWidth(limit)
 
     def set_primary_device(self, device: DeviceInfo | None, codecs: list, state: str = "idle") -> None:
+        self._device = device
+        if self.remote_active:
+            return
         if device is None:
-            self._device = None
             self.control_panel.set_device(None)
             self.screen_card.set_device(None)
             return
-        self._device = device
         name = f"{device.manufacturer} {device.model}".strip()
         self.control_panel.set_device(device.serial, name)
         self.screen_card.set_device(device.serial)
 
+    def set_remote_active(self, active, volume=False):
+        self.remote_active = active
+        if active:
+            self.control_panel.set_remote(volume)
+            self.screen_card.set_device(REMOTE_SERIAL)
+        else:
+            self.set_primary_device(self._device, [])
+
     def set_screen_info(self, info: dict) -> None:
-        self.screen_card.set_screen_info(info)
+        if not self.remote_active:
+            self.screen_card.set_screen_info(info)
 
     def set_recording(self, serial: str, recording: bool) -> None:
-        if self._device is not None and self._device.serial == serial:
+        if not self.remote_active and self._device is not None and self._device.serial == serial:
             self.screen_card.set_recording(recording)
 
     def set_device_codecs(self, serial: str, codecs: list) -> None:

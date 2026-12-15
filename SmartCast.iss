@@ -1,9 +1,9 @@
-; SmartCast Windows 安装包脚本 (Inno Setup 7)
+﻿; Aurora Windows 安装包脚本 (Inno Setup 7)
 
-#define MyAppName "SmartCast"
-#define MyAppVersion "1.3.0"
-#define MyAppPublisher "SmartCast"
-#define MyAppExeName "SmartCast.exe"
+#define MyAppName "Aurora"
+#define MyAppVersion "1.4.0"
+#define MyAppPublisher "Aurora"
+#define MyAppExeName "Aurora.exe"
 
 [Setup]
 AppId={{8E6F3A12-9C4B-4E8D-A1D5-5C8B21A9F042}
@@ -17,8 +17,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=build\LICENSE.txt
 SetupIconFile=resources\assets\app-icon.ico
 OutputDir=dist
-OutputBaseFilename=SmartCastSetup
-Compression=lzma2/max
+OutputBaseFilename=AuroraSetup
+Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequiredOverridesAllowed=dialog commandline
@@ -37,7 +37,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务:";
 
 [Files]
-Source: "dist\SmartCast\*"; DestDir: "{app}"; Excludes: "resources\picture\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\Aurora\*"; DestDir: "{app}"; Excludes: "resources\picture\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\resources\assets\app-icon.ico"

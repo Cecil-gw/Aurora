@@ -58,7 +58,7 @@ def _release_single_instance_mutex() -> None:
 
 
 def _ensure_single_instance() -> bool:
-    """通过命名互斥体确保同时只能运行一个 SmartCast 实例。
+    """通过命名互斥体确保同时只能运行一个 Aurora 实例。
 
     第二个实例启动时会弹窗提示并自动退出，避免两个 adb 服务端互相冲突。
     """
@@ -83,17 +83,17 @@ def main() -> int:
 
         _ct.windll.user32.MessageBoxW(
             None,
-            tr("SmartCast 已经在运行中。\n") +
+            tr("Aurora 已经在运行中。\n") +
             tr("请使用已打开的窗口，或先关闭它再启动新实例。\n\n") +
             tr("（多个实例会互相抢占 ADB 服务端，导致设备扫描失败）"),
-            "SmartCast",
+            "Aurora",
             0x40 | 0x30,  # MB_ICONINFORMATION | MB_SETFOREGROUND
         )
         return 0
 
     app = QApplication(sys.argv)
-    app.setApplicationName("SmartCast")
-    app.setApplicationDisplayName("SmartCast")
+    app.setApplicationName("Aurora")
+    app.setApplicationDisplayName("Aurora")
     app.setWindowIcon(app_icon())
     app.setStyle("Fusion")
     # combo boxes / spin boxes must not react to mouse-wheel scrolling

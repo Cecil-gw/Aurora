@@ -1,5 +1,13 @@
 # 更新日志
 
+## Aurora v1.4.0 与 Sìglow 0.13
+
+- SmartCast 桌面端更名为 Aurora，Android 配套应用更名为 Sìglow。保留 USB 调试优先、局域网投屏和 USB 网络共享。
+- 新增 WebRTC 双向远程投屏、扫码配对和可信设备免码重连。电脑投到手机时可切换显示器、使用触控及虚拟键盘。
+- 增加自动匹配、画质优先和流畅优先。调整 H.264 编码帧率与码率分配，改善小字清晰度。可用时启用 DXGI 采集和 NVIDIA 硬件编码。
+- 公开版不预置私人服务器。远程连接需要自建服务或有效邀请码。服务器 0.5.0 支持一次性邀请与撤销授权。
+- Windows 安装包为 AuroraSetup.exe，免安装版为 Aurora-Portable.zip，Android 8.0 及以上安装 Siglow-0.13.apk。校验值见 SHA256SUMS.txt。建议两端一起更新。
+
 ## v1.3.0
 
 - 设备管理优先使用已授权的 USB 调试，Windows 可独立识别部分未开启调试的手机。

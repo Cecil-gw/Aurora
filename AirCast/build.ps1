@@ -1,12 +1,19 @@
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 New-Item -ItemType Directory -Force classes | Out-Null
-javac -encoding UTF-8 --release 8 -classpath android-35/android.jar -d classes Main.java Cast.java
-jar cf app.jar -C classes .
-java -cp android-15/lib/d8.jar com.android.tools.r8.D8 --lib android-35/android.jar --min-api 26 app.jar
-.\android-15\aapt.exe package -f -M AndroidManifest.xml -S res -I android-35/android.jar -F base.apk
-.\android-15\aapt.exe add base.apk classes.dex
-.\android-15\zipalign.exe -f 4 base.apk aligned.apk
-if(!(Test-Path app.jks)){keytool -genkeypair -keystore app.jks -alias cast -keyalg RSA -validity 10000 -dname CN=AirCast}
-java -jar android-15/lib/apksigner.jar sign --ks app.jks --out AirCast.apk aligned.apk
-java -jar android-15/lib/apksigner.jar verify --verbose AirCast.apk
+Set-Location $PSScriptRoot
+New-Item -ItemType Directory -Force deps | Out-Null
+function Get-BuildDependency($name,$url,$hash) {
+    if(!(Test-Path $name)){Invoke-WebRequest "https://repo.maven.apache.org/maven2/$url" -OutFile $name}
+    if((Get-FileHash $name).Hash -ne $hash){throw "Invalid dependency: $name"}
+}
+Get-BuildDependency deps/rtc.aar io/github/webrtc-sdk/android/125.6422.07/android-125.6422.07.aar A0AE793A4539F0DA6FC9B71806ACE876E50B008C30C66FD2EC5EEE38EE030474
+Get-BuildDependency deps/okhttp.jar com/squareup/okhttp3/okhttp/3.14.9/okhttp-3.14.9.jar 2570FAB55515CBF881D7A4CEEF49FC515490BC027057E666776A2832465AECA0
+Get-BuildDependency deps/okio.jar com/squareup/okio/okio/1.17.2/okio-1.17.2.jar F80CE42D2FFAC47AD4C47E1D6F980D604D247CEB1A886705CF4581AB0C9FE2B8
+Push-Location deps
+try { jar xf rtc.aar classes.jar jni } finally { Pop-Location }
+foreach($abi in @('arm64-v8a','armeabi-v7a','x86_64')) {
+ New-Item -ItemType Directory -Force "lib/$abi" | Out-Null
+ Copy-Item "deps/jni/$abi/libjingle_peerconnection_so.so" "lib/$abi/"
+}
+& ./build-duplex.ps1

@@ -25,7 +25,7 @@ adb.shell.assert_not_called()
 phones = usb_phones()
 print([(d.model, d.state) for d in phones])
 assert set(page.cards) == {d.serial for d in phones}
-assert NetworkConnectDialog().tabs.count() == 2
+assert NetworkConnectDialog().tabs.count() == 3
 if phones:
     page.grab().save("build/usb-found.png")
 phone = DeviceInfo("abc", "usb_detected", manufacturer="realme", model="RMX3611")
