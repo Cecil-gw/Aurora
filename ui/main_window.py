@@ -1730,6 +1730,9 @@ class MainWindow(QMainWindow):
         ):
             self.settings_page.set_update_busy(True)
         thread = UpdateCheckThread(self.update_manager, self)
+        if not manual and self.config.settings.get("auto_download_update", False):
+            from PySide6.QtCore import QStandardPaths
+            thread.download_folder = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
         thread.finished_with_result.connect(
             lambda info, error: self._on_update_checked(info, error, manual)
         )
@@ -1758,8 +1761,13 @@ class MainWindow(QMainWindow):
                 self.toast.show_message(tr("当前已是最新版本"), "success")
             return
 
+        if not manual and not self.config.settings.get("auto_update_check", True):
+            return
         self._available_update = info
         self.settings_page.set_update_available(info)
+        if info.local_file:
+            self.toast.show_message(tr("新版安装包已保存到下载目录，可稍后安装"), "success", 5000)
+            return
         self.status_bar.set_message(tr("发现新版本 v{}").format(info.version), "success")
         self.toast.show_message(tr("发现新版本 v{}，可在设置中下载").format(info.version), "success", 5000)
         if hasattr(self, "tray") and not manual:
@@ -2107,9 +2115,10 @@ class MainWindow(QMainWindow):
                 thread.quit()
                 thread.wait(500)
         for thread in list(self._update_threads):
+            thread.requestInterruption()
             if thread.isRunning() and not thread.wait(1500):
                 thread.quit()
-                thread.wait(500)
+                thread.wait()
 
         self.device_thread.quit()
         if not self.device_thread.wait(4000):

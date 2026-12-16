@@ -35,6 +35,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   return sdp+"a=x-smartcast-view:"+Base64.getEncoder().encodeToString(keys.getCertificate(alias).getPublicKey().getEncoded())
     +"."+Base64.getEncoder().encodeToString(signer.sign())+"\r\n";
  }
+ DesktopPointer pointer;
  SurfaceViewRenderer renderer;
  android.app.Dialog viewer;
  VideoTrack incoming;
@@ -121,10 +122,12 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   android.widget.FrameLayout box=new android.widget.FrameLayout(ui);
   box.setBackgroundColor(android.graphics.Color.BLACK);
   box.addView(renderer,new android.widget.FrameLayout.LayoutParams(-2,-2,17));
+  pointer=new DesktopPointer(this,box);
   android.widget.Button stop=new android.widget.Button(ui);
   android.widget.Button next=new android.widget.Button(ui);
   next.setText("切换屏幕");
   next.setOnClickListener(v->{
+   pointer.cancel();
    if(!closed&&control!=null&&control.state()==DataChannel.State.OPEN)
     control.send(new DataChannel.Buffer(java.nio.charset.StandardCharsets.UTF_8.encode("next-display"),false));
   });
@@ -148,7 +151,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
 
   stop.setText("断开");
   stop.setOnClickListener(v->finish("已断开"));
-  for(android.widget.Button button:new android.widget.Button[]{next,quality,keys,stop}){
+  for(android.widget.Button button:new android.widget.Button[]{next,quality,pointer.mode,keys,stop}){
    button.setTextSize(13);button.setPadding(0,0,0,0);button.setMinimumWidth(0);button.setMinWidth(0);
    bar.addView(button,new android.widget.LinearLayout.LayoutParams(0,ui.dp(44),1));
   }
@@ -162,23 +165,8 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   viewer.setContentView(box);
   viewer.setOnCancelListener(d->finish("已断开"));
   viewer.show();
-  renderer.setOnTouchListener(new android.view.View.OnTouchListener(){
-   float x,y;
-   public boolean onTouch(android.view.View view,android.view.MotionEvent e){
-    if(e.getActionMasked()==0){x=e.getX();y=e.getY();}
-    if(e.getActionMasked()==1&&incoming!=null&&!closed&&control.state()==DataChannel.State.OPEN){
-     float dy=e.getY()-y;
-     String action=Math.abs(dy)>24?(dy>0?"up":"down"):
-      (e.getEventTime()-e.getDownTime()>500?"right":"click");
-     if(Math.abs(e.getX()-x)>32&&Math.abs(dy)<=24)return true;
-     try{
-      JSONObject msg=new JSONObject().put("action",action).put("x",x/view.getWidth()).put("y",y/view.getHeight());
-      control.send(new DataChannel.Buffer(java.nio.charset.StandardCharsets.UTF_8.encode(msg.toString()),false));
-     }catch(Exception ignored){}
-    }
-    return true;
-   }
-  });
+  renderer.setOnTouchListener(pointer);
+  renderer.setOnGenericMotionListener(pointer);
  }
  public void onTrack(RtpTransceiver transceiver){
   if(!desktop)return;
@@ -371,7 +359,10 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
     public void onStateChange(){
      main.post(()->{
       if(closed)return;
-      if(desktop&&control.state()==DataChannel.State.OPEN)sendMode();
+      if(desktop&&control.state()==DataChannel.State.OPEN){
+       sendMode();
+       pointer.send("pointer-v2");
+      }
       if(control.state()==DataChannel.State.OPEN&&!desktop){
        control.send(new DataChannel.Buffer(java.nio.charset.StandardCharsets.UTF_8.encode("media-volume-v1"),false));
        ui.state.setText("电脑正在控制手机 · 点停止共享即可断开");
@@ -383,6 +374,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
      if(message.binary||message.data.remaining()>512)return;
      String text=java.nio.charset.StandardCharsets.UTF_8.decode(message.data).toString();
      main.post(()->{
+      if(!closed&&desktop&&pointer.receive(text))return;
       if(!closed&&desktop&&text.equals("mode:"+modes[selection])){
        quality.setText(labels[selection]);quality.setEnabled(true);return;
       }

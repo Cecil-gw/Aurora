@@ -15,6 +15,7 @@ from aiortc.codecs.h264 import H264Encoder
 class VideoPolicy:
     """Select a stable size and cadence using endpoint and sender feedback."""
     def __init__(self):
+        self.options = (0, 0, 0)
         self.preference = ("auto", 1920)
         self.last = None
         self.cap = 1920
@@ -35,13 +36,13 @@ class VideoPolicy:
         mode, screen = pref
         if mode == "quality":
             cap = 2560 if rate >= 6500000 else 1920
-            fps = 30 if rate >= 4500000 else 20 if rate >= 2000000 else 15
+            fps = 60 if rate >= 16000000 else 30 if rate >= 4500000 else 20 if rate >= 2000000 else 15
         elif mode == "smooth":
-            cap = 1280 if rate >= 2000000 else 960
+            cap = 1920 if rate >= 10000000 else 1280 if rate >= 2000000 else 960
             fps = 60 if rate >= 4000000 else 45 if rate >= 2000000 else 30
         else:
             cap = 1920 if rate >= 1800000 else 1600 if rate >= 1000000 else 1280
-            fps = 45 if rate >= 6500000 else 30 if rate >= 4000000 else 24 if rate >= 2000000 else 18
+            fps = 60 if rate >= 10000000 else 45 if rate >= 6500000 else 30 if rate >= 4000000 else 24 if rate >= 2000000 else 18
             cap = min(cap, max(1600,screen))
             if encode_ms > 32:
                 cap = min(cap, 1280)
@@ -53,22 +54,35 @@ class VideoPolicy:
             self.pending,self.since = cap,now
         elif now-self.since >= (3 if cap < self.cap else 8):
             self.cap = cap
+        target, edge, _ = self.options
+        if target:
+            fps = min(target, max(12, rate // 100000))
         if encode_ms > 0:
             fps = min(fps,max(12,int(850/encode_ms)))
-        return self.cap, fps
+        return edge or self.cap, fps
 
 
 class DesktopEncoder(H264Encoder):
     """Per-session bitrate bounds with NVIDIA low-latency and CPU fallback."""
     def __init__(self, limit):
         super().__init__()
-        self.limit = max(1, min(limit, 24000000))
+        self.server_limit = self.limit = limit
+        self.reconfigure = False
         self.encode_ms = 0
         self.fps = 30
-        self.rate = min(self.limit, 4500000)
+        self.rate = min(self.limit, 7500000) if self.limit else 12000000
         self.updated = time.monotonic()
         self.hardware = True
         self.last_config = 0
+
+    def set_ceiling(self, mbps):
+        limit = self.server_limit
+        if mbps:
+            limit = min(limit or mbps*1000000, mbps*1000000)
+        if limit != self.limit:
+            self.limit = limit
+            self.rate = min(self.rate, limit or self.rate)
+            self.reconfigure = True
 
     @property
     def target_bitrate(self):
@@ -78,15 +92,26 @@ class DesktopEncoder(H264Encoder):
     def target_bitrate(self, rate):
         now = time.monotonic()
         # Reduce quickly on congestion, recover gradually to avoid bursts.
-        ceiling = min(self.limit, max(500000, rate))
-        self.rate = min(ceiling, self.rate + int(450000*(now-self.updated)))
+        ceiling = max(500000, int(rate))
+        if self.limit is not None:
+            ceiling = min(self.limit, ceiling)
+        self.rate = min(ceiling, self.rate + int(max(1500000, self.rate*.5)*min(1, now-self.updated)))
         self.updated = now
 
     def _encode_frame(self, frame, force_keyframe):
-        if self.codec and (self.codec.width != frame.width or self.codec.height != frame.height
-                           or (time.monotonic()-self.last_config > 2 and
-                               (abs(self.rate-self.codec.bit_rate) > self.rate * .3 or abs(self.fps-float(self.codec.framerate)) > self.fps*.35))):
+        if self.reconfigure:
+            self.reconfigure = False
             self.reset()
+        if self.codec:
+            elapsed = time.monotonic() - self.last_config
+            # Drop quickly under congestion. Allow brief upward spikes without
+            # forcing a new IDR and rebuilding the hardware encoder.
+            current = self.codec.bit_rate
+            if (self.codec.width != frame.width or self.codec.height != frame.height
+                    or (elapsed >= .8 and self.rate < .72 * current)
+                    or (elapsed >= 5 and self.rate > 1.45 * current)
+                    or (elapsed >= 5 and abs(self.fps-float(self.codec.framerate)) > self.fps*.35)):
+                self.reset()
         try:
             if not self.codec:
                 codec = av.CodecContext.create("h264_nvenc" if self.hardware else "libx264", "w")
@@ -122,6 +147,18 @@ class DesktopEncoder(H264Encoder):
 
 
 
+def convert(pixels, cap):
+    """Resize BGRA before conversion to avoid a full-size intermediate AV frame."""
+    import cv2
+    height, width = pixels.shape[:2]
+    scale = min(1, cap / max(width, height))
+    size = int(width*scale)//2*2, int(height*scale)//2*2
+    if size != (width, height):
+        pixels = cv2.resize(pixels, size, interpolation=cv2.INTER_AREA if scale <= .5 else cv2.INTER_LINEAR)
+    yuv = cv2.cvtColor(pixels, cv2.COLOR_BGRA2YUV_I420)
+    return av.VideoFrame.from_ndarray(yuv, format="yuv420p")
+
+
 class DesktopVideo(VideoStreamTrack):
     def __init__(self):
         super().__init__()
@@ -148,6 +185,11 @@ class DesktopVideo(VideoStreamTrack):
         self.fps = self.count = 0
         self.since = time.monotonic()
         self.last_input = 0
+        self.held = False
+        self.cursor_channel = None
+        self.draw_mouse = True
+        self.last_cursor = None
+        self.last_move = 0
         self.source = self.camera = None
         self.deadline = 0
         self.encoder = None
@@ -177,9 +219,11 @@ class DesktopVideo(VideoStreamTrack):
             self.use_dx = False
         if self.camera:
             self.camera = None
+        draw_mouse = self.cursor_channel is None
         source = av.open("desktop", format="gdigrab", options={
             "framerate": "60", "video_size": f"{width}x{height}",
-            "offset_x": str(left), "offset_y": str(top), "draw_mouse": "1"})
+            "offset_x": str(left), "offset_y": str(top), "draw_mouse": "1" if draw_mouse else "0"})
+        self.draw_mouse = draw_mouse
         if self.source:
             self.source.close()
         self.source = source
@@ -187,30 +231,56 @@ class DesktopVideo(VideoStreamTrack):
         self.index = index
         self.last_input = time.monotonic() + .35
 
+    def release_button(self):
+        if self.held:
+            self.held = False
+            self.user.mouse_event(4, 0, 0, 0, 0)
+
+    def publish_cursor(self):
+        channel = self.cursor_channel
+        if not channel or channel.readyState != "open" or channel.bufferedAmount > 1024:
+            return
+        point = wintypes.POINT()
+        if not self.user.GetCursorPos(ctypes.byref(point)):
+            return
+        left, top, width, height = self.screens[self.index]
+        x, y = point.x - left, point.y - top
+        payload = "cursor:off"
+        if 0 <= x < width and 0 <= y < height:
+            payload = f"cursor:{x/max(1,width-1):.6f}:{y/max(1,height-1):.6f}"
+        if payload != self.last_cursor:
+            channel.send(payload)
+            self.last_cursor = payload
+
     def switch(self):
+        self.release_button()
         if self.index == self.requested:
             self.requested = (self.index + 1) % len(self.screens)
 
     def capture(self):
-        if self.requested != self.index:
+        if self.requested != self.index or (self.source and self.draw_mouse and self.cursor_channel):
             try:
                 self.open_screen(self.requested)
             except av.FFmpegError:
                 self.requested = self.index
-        rate = self.encoder.target_bitrate if self.encoder else self.video_limit
+        if self.encoder:
+            self.encoder.set_ceiling(self.policy.options[2])
+        rate = self.encoder.target_bitrate if self.encoder else (self.video_limit or 12000000)
         cap, fps = self.policy.choose(rate, self.encoder.encode_ms if self.encoder else 0, time.monotonic())
         if self.encoder:
             self.encoder.fps = fps
         self.halt.wait(max(0, self.deadline-time.monotonic()))
-        self.deadline = max(self.deadline+1/fps, time.monotonic()+.012)
+        now = time.monotonic()
+        interval = 1 / fps
+        # After a missed deadline resume at a regular cadence without bursts.
+        self.deadline = max(self.deadline + interval, now + interval * .9)
         if self.camera:
             try:
                 pixels = self.camera.grab(copy=False, new_frame_only=False)
-                if max(pixels.shape[:2]) <= cap and not any(n%2 for n in pixels.shape[:2]):
-                    import cv2
-                    yuv = cv2.cvtColor(pixels, cv2.COLOR_BGRA2YUV_I420)
-                    return av.VideoFrame.from_ndarray(yuv, format="yuv420p")
-                frame = av.VideoFrame.from_ndarray(pixels, format="bgra")
+                try:
+                    return convert(pixels, cap)
+                except ImportError:
+                    frame = av.VideoFrame.from_ndarray(pixels, format="bgra")
             except Exception:
                 self.use_dx = False
                 self.open_screen(self.index)
@@ -254,6 +324,7 @@ class DesktopVideo(VideoStreamTrack):
             if index == self.requested and now != self.previous:
                 self.previous = now
                 break
+        self.publish_cursor()
         self.count += 1
         if now-self.since >= 1:
             self.fps = round(self.count/(now-self.since))
@@ -265,6 +336,7 @@ class DesktopVideo(VideoStreamTrack):
         return frame
 
     def stop(self):
+        self.release_button()
         self.halt.set()
         if self.worker:
             self.ready.set()
@@ -288,26 +360,42 @@ class DesktopVideo(VideoStreamTrack):
         if message == "next-display":
             self.switch()
             return
-        if self.requested != self.index:
+        if message == "release":
+            self.release_button()
+            return
+        if self.requested != self.index or self.halt.is_set():
             return
         try:
             event = json.loads(message)
             x, y, action = event["x"], event["y"], event["action"]
             if not all(type(v) in (int, float) and 0 <= v <= 1 for v in (x,y)):
                 return
-            if action not in ("click","right","up","down"):
+            if action not in ("click", "right", "up", "down", "press", "move", "lift"):
                 return
         except (ValueError, TypeError, KeyError):
             return
         now = time.monotonic()
-        if now-self.last_input < .06:
+        if action == "move":
+            if now-self.last_move < .006:
+                return
+            self.last_move = now
+        elif action != "lift":
+            if now-self.last_input < .012 or self.held:
+                return
+            self.last_input = now
+        elif not self.held:
             return
-        self.last_input = now
         left, top, width, height = self.screens[self.index]
-        if not self.user.SetCursorPos(left+round(x*(width-1)),top+round(y*(height-1))):
+        positioned = self.user.SetCursorPos(left+round(x*(width-1)), top+round(y*(height-1)))
+        if action == "lift":
+            self.release_button()
+        elif not positioned or action == "move":
             return
-        if action in ("up","down"):
-            self.user.mouse_event(2048,0,0,120 if action=="up" else -120,0)
+        elif action == "press":
+            self.user.mouse_event(2, 0, 0, 0, 0)
+            self.held = True
+        elif action in ("up", "down"):
+            self.user.mouse_event(2048, 0, 0, 120 if action=="up" else -120, 0)
         else:
             for flag in ((2,4) if action=="click" else (8,16)):
-                self.user.mouse_event(flag,0,0,0,0)
+                self.user.mouse_event(flag, 0, 0, 0, 0)

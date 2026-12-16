@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import patch
 import tempfile
 from pathlib import Path
 from aiohttp import WSServerHandshakeError
@@ -79,6 +80,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(WSServerHandshakeError):
             await self.client.ws_connect("/v1/desktop",headers=guest)
 
+    @patch.dict("os.environ", UNLIMITED_DESKTOP="1")
     async def test_session(self):
         desktop, code = await self.desktop()
         phone = await self.phone(code)
@@ -90,7 +92,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             await self.phone(code)
         await desktop.send_json({"type":"accept"})
         for ws in (desktop, phone):
-            self.assertTrue((await ws.receive_json())["iceServers"][1]["credential"])
+            ready = await ws.receive_json()
+            self.assertTrue(ready["unlimitedDesktop"])
+            self.assertTrue(ready["iceServers"][1]["credential"])
         await asyncio.sleep(2.1)
         for src, dst, kind in [(phone,desktop,"offer"),(desktop,phone,"answer"),(phone,desktop,"candidate")]:
             data = {"type":kind, "sdp":"v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=fingerprint:sha-256 AB:CD\r\n"}

@@ -3,7 +3,7 @@ $PSNativeCommandUseErrorActionPreference=$true
 Set-Location $PSScriptRoot
 if(!(Test-Path deps/zxing.jar)){Invoke-WebRequest https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -OutFile deps/zxing.jar}
 if((Get-FileHash deps/zxing.jar).Hash -ne '8D8064C1636FDAEF7189DD9055C7D59950A8940A12F2293956446EC3C109FD82'){throw 'ZXing checksum mismatch'}
-javac -encoding UTF-8 --release 8 -classpath "android-35/android.jar;deps/*" -d classes Main.java LiveScan.java Cast.java Remote.java Control.java
+javac -encoding UTF-8 --release 8 -classpath "android-35/android.jar;deps/*" -d classes Main.java LiveScan.java Cast.java Remote.java DesktopPointer.java Control.java
 jar cf app.jar -C classes .
 java -cp android-15/lib/d8.jar com.android.tools.r8.D8 --lib android-35/android.jar --min-api 26 app.jar deps/classes.jar deps/okhttp.jar deps/okio.jar deps/zxing.jar
 $dir=Join-Path $env:LOCALAPPDATA 'SmartCast\DuplexSigning'

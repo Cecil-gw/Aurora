@@ -55,6 +55,7 @@ class ConfigManager:
             "casting_scan_interval": 0,
             "auto_scan": True,
             "auto_update_check": True,
+            "auto_download_update": False,
             "render_driver": "opengl",
             "language": "zh",
             "theme": "light",

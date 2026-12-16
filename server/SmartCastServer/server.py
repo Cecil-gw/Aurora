@@ -196,6 +196,7 @@ def create_app(ip, token, secret, ttl=120, duration=3300, database=":memory:"):
                     db.execute("UPDATE grants SET sessions=sessions+1 WHERE id=?",(room["grant"],))
                     for client in (ws, peer):
                         await client.send_json({"type": "ready", "iceServers": ice(ip, secret),
+                                                "unlimitedDesktop": not room["grant"] and os.getenv("UNLIMITED_DESKTOP") == "1",
                                                 "maxVideoKbps": 2000 if room["grant"] else 7500, "maxSeconds": duration})
                 elif valid_signal(role, data, room["phase"]):
                     if kind == "offer":

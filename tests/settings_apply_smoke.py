@@ -21,6 +21,8 @@ with tempfile.TemporaryDirectory() as temp:
         "casting_scan_interval": 20,
         "auto_scan": False,
         "auto_update_check": False,
+        "auto_download_update": True,
+        "render_driver": "direct3d",
         "default_parameters": {
             "video_codec": "H.264",
             "resolution": "720",
@@ -33,6 +35,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert config.settings["casting_scan_interval"] == 20
     assert config.settings["auto_scan"] is False
     assert config.settings["auto_update_check"] is False
+    assert config.settings["auto_download_update"] is True
     assert config.settings["default_parameters"]["audio"] is False
     assert window.base_scan_interval == 5
     assert window.casting_scan_interval == 20

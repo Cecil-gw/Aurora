@@ -18,6 +18,7 @@ class RemoteReceiver:
         self.viewer = None
         self.keep_viewer = False
         self.remember = remember
+        self.video_options = (0, 0, 0)
         self.share = share
         self.desktop = None
         from .remote_config import current
@@ -209,7 +210,7 @@ class RemoteReceiver:
                 self.approval_task = asyncio.create_task(self._confirm(ws))
             elif kind == "ready":
                 self.status = "等待手机授权共享屏幕…" if not self.share else "正在等待手机接收…"
-                video_limit = int(data.get("maxVideoKbps", 5000))*1000
+                video_limit = None if data.get("unlimitedDesktop") is True else max(1, int(data.get("maxVideoKbps", 5000))) * 1000
                 servers = [RTCIceServer(**item) for item in data["iceServers"]]
                 self.pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
 
@@ -223,7 +224,10 @@ class RemoteReceiver:
                     @channel.on("message")
                     def supported(message):
                         if self.desktop and not self.stopped.is_set() and not ws.closed:
-                            if isinstance(message,str) and message.startswith("mode:"):
+                            if message == "pointer-v2":
+                                self.desktop.cursor_channel = channel
+                                channel.send("pointer-v2")
+                            elif isinstance(message,str) and message.startswith("mode:"):
                                 if len(message)<=32:
                                     ack = self.desktop.policy.select(message)
                                     if ack:
@@ -240,6 +244,8 @@ class RemoteReceiver:
 
                     @channel.on("close")
                     def disconnected():
+                        if self.desktop and channel is self.channel:
+                            self.desktop.release_button()
                         self.frame = None
                         if not ws.closed:
                             asyncio.create_task(ws.close())
@@ -298,7 +304,8 @@ class RemoteReceiver:
                         self.status = "请在Sìglow选择「接收电脑画面」后重新配对。"
                         return False
                     self.desktop = DesktopVideo()
-                    self.desktop.video_limit = video_limit*1000
+                    self.desktop.video_limit = video_limit
+                    self.desktop.policy.options = self.video_options
                     sender = self.pc.addTrack(self.desktop)
 
                 elif "a=recvonly" in data["sdp"].splitlines():
@@ -310,7 +317,7 @@ class RemoteReceiver:
                     codecs = getattr(trans[0], "_codecs", [])
                     if codecs and codecs[0].mimeType.lower()=="video/h264" and hasattr(sender, "_RTCRtpSender__encoder"):
                         from .desktop_video import DesktopEncoder
-                        sender._RTCRtpSender__encoder = self.desktop.encoder = DesktopEncoder(video_limit*1000)
+                        sender._RTCRtpSender__encoder = self.desktop.encoder = DesktopEncoder(video_limit)
                 await ws.send_json({"type":"answer", "sdp":self.pc.localDescription.sdp})
             elif kind == "candidate":
                 candidate = candidate_from_sdp(data["candidate"].removeprefix("candidate:"))

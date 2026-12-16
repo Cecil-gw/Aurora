@@ -21,12 +21,12 @@
 
 | 设备 | 下载 | 安装 |
 |---|---|---|
-| Windows 10/11 x64 | [Aurora 1.4.0 安装包](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/AuroraSetup.exe) | 退出旧版后运行 |
-| Windows 免安装 | [Aurora 便携版](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/Aurora-Portable.zip) | 解压整个目录，运行 Aurora.exe |
-| Android 8.0+ | [Sìglow 0.13](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/Siglow-0.13.apk) | 在手机或平板打开 APK，按系统提示安装 |
-| Debian 13（可选） | [Aurora Server 0.5.0](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) | [自己搭建远程投屏服务](server/SmartCastServer/README.md) |
+| Windows 10/11 x64 | [Aurora 1.5.0 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/AuroraSetup.exe) | 退出旧版后运行 |
+| Windows 免安装 | [Aurora 便携版](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/Aurora-Portable.zip) | 解压整个目录，运行 Aurora.exe |
+| Android 8.0+ | [Sìglow 0.15](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/Siglow-0.15.apk) | 在手机或平板打开 APK，按系统提示安装 |
+| Debian 13（可选） | [Aurora Server 0.5.0](https://github.com/Cecil-gw/Aurora/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) | [自己搭建远程投屏服务](server/SmartCastServer/README.md) |
 
-[更新日志](CHANGELOG.md) · [SHA-256 校验值](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/SHA256SUMS.txt)
+[更新日志](CHANGELOG.md) · [SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/SHA256SUMS.txt)
 
 ## 双向远程投屏
 
@@ -34,7 +34,7 @@
 
 1. 在 Aurora 打开「设备管理 → 网络连接设备 → 远程投屏」。首次使用粘贴管理员提供的完整邀请码，或选择自建服务器并按提示填写 IPv4、证书指纹和桌面令牌。邀请码 15 分钟内有效，仅能兑换一次。不要分享管理员令牌。
 2. 想在手机看电脑，选「电脑 → 手机」。想在电脑操作手机，选「手机 → 电脑」。生成配对码后，在 Sìglow 点「扫码配对」，允许相机并对准二维码，或长按按钮从相册选择。只确认可信电脑，核对两端四位数字。
-3. 电脑投到手机时，轻点为左键，长按为右键，上下滑动滚动。顶部可切屏、打开键盘和切换画质。阅读小字选「画质优先」，视频选「流畅优先」，默认自动匹配。受屏幕、网络和编码能力影响，无法保证固定帧率或无损画质。
+3. 电脑投到手机时，单指按住拖动，双指轻点为右键、上下滑动滚动。点「直触」切到触控板模式。电脑共享窗口的「投屏参数」可设置帧率、画面长边和码率上限，默认自动。顶部可切屏、打开键盘和切换画质。阅读小字选「画质优先」，视频选「流畅优先」，默认自动匹配。受屏幕、网络和编码能力影响，无法保证固定帧率或无损画质。
 4. 自有设备可勾选「记住此设备」。保持电脑唤醒、联网并打开远程窗口，手机点「连接我的电脑」免码重连。最近记住的一台设备可查看和控制电脑各屏幕。在「服务设置」取消免确认，或关闭远程窗口停止等待。
 5. 手机投到电脑时，按提示开启 Sìglow 无障碍服务并允许本次屏幕共享。可在手机停止共享。受保护内容可能黑屏。
 
@@ -203,7 +203,7 @@ Aurora 是一个面向 Windows 的 Android 设备投屏与管理工作台。它�
 环境要求：**Windows 10 / 11 64 位**、**Python 3.11+**。
 
 ```powershell
-git clone https://github.com/Cecil-gw/smartcast.git
+git clone https://github.com/Cecil-gw/Aurora.git
 cd smartcast
 
 python -m venv .venv

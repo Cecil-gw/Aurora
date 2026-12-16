@@ -33,7 +33,7 @@ class UpdateManagerTests(unittest.TestCase):
             "tag_name": "v1.2.0",
             "name": "SmartCast v1.2.0",
             "body": "- 新功能",
-            "html_url": "https://github.com/Cecil-gw/smartcast/releases/tag/v1.2.0",
+            "html_url": "https://github.com/Cecil-gw/Aurora/releases/tag/v1.2.0",
             "published_at": "2026-11-15T00:00:00Z",
             "assets": [
                 {"name": "notes.txt", "browser_download_url": "https://example.com/notes"},
@@ -64,13 +64,13 @@ class UpdateManagerTests(unittest.TestCase):
         <feed xmlns="http://www.w3.org/2005/Atom">
           <entry>
             <title>SmartCast v1.3.0</title>
-            <link href="https://github.com/Cecil-gw/smartcast/releases/tag/v1.3.0"/>
+            <link href="https://github.com/Cecil-gw/Aurora/releases/tag/v1.3.0"/>
             <updated>2026-11-15T00:00:00Z</updated>
             <content type="html">- Feed update</content>
           </entry>
         </feed>"""
         rate_limited = urllib.error.HTTPError(
-            "https://api.github.com/repos/Cecil-gw/smartcast/releases/latest",
+            "https://api.github.com/repos/Cecil-gw/Aurora/releases/latest",
             403,
             "rate limit exceeded",
             None,

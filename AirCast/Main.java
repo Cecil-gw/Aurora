@@ -153,7 +153,96 @@ public class Main extends Activity {
    try{startActivity(new Intent().setClassName("com.android.settings","com.android.settings.TetherSettings"));}
    catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));}
   });style(tether,false);more.addView(tether);root.addView(test);root.addView(stop);
+  addUpdates(root);
   usb();
+ }
+ boolean checking;
+ void addUpdates(LinearLayout root){
+  LinearLayout card=panel(root);
+  String version;
+  try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+  catch(Exception ex){return;}
+  SharedPreferences prefs=getPreferences(0);
+  card.addView(label("软件更新 · Sìglow "+version,18,0xff233a30,true));
+  Switch auto=new Switch(this);
+  auto.setText("启动时自动检查更新");
+  auto.setTextColor(0xff233a30);
+  auto.setChecked(prefs.getBoolean("checkUpdates",true));
+  card.addView(auto);
+  Button check=new Button(this);
+  check.setText("检查更新");style(check,false);card.addView(check);
+  check.setOnClickListener(v->checkUpdates(check,version,true));
+  auto.setOnCheckedChangeListener((v,on)->{
+   prefs.edit().putBoolean("checkUpdates",on).apply();
+   if(on)checkUpdates(check,version,false);
+  });
+  long elapsed=System.currentTimeMillis()-prefs.getLong("lastUpdateCheck",0);
+  if(auto.isChecked()&&(elapsed<0||elapsed>=21600000))
+   check.postDelayed(()->checkUpdates(check,version,false),3500);
+ }
+ void checkUpdates(Button button,String version,boolean manual){
+  SharedPreferences prefs=getPreferences(0);
+  if(isDestroyed()||isFinishing()||checking||(!manual&&!prefs.getBoolean("checkUpdates",true)))return;
+  checking=true;button.setEnabled(false);button.setText("正在检查…");
+  new Thread(()->{
+   String result=null;
+   try{
+    String repo="https://github.com/Cecil-gw/Aurora/releases/download/";
+    okhttp3.Request req=new okhttp3.Request.Builder()
+     .url("https://api.github.com/repos/Cecil-gw/Aurora/releases/latest").build();
+    try(okhttp3.Response res=new okhttp3.OkHttpClient().newCall(req).execute()){
+     if(!res.isSuccessful())throw new java.io.IOException();
+     org.json.JSONObject release=new org.json.JSONObject(res.body().string());
+     String tag=release.getString("tag_name");
+     if(!tag.matches("v?[0-9.]+"))throw new java.io.IOException();
+     org.json.JSONArray files=release.getJSONArray("assets");
+     for(int i=0;i<files.length();i++){
+      org.json.JSONObject file=files.getJSONObject(i);
+      String name=file.getString("name");
+      if(!name.matches("Siglow-[0-9]+([.][0-9]+){1,3}[.]apk"))continue;
+      String url=repo+tag+"/"+name;
+      if(!url.equals(file.getString("browser_download_url")))continue;
+      String latest=name.substring(7,name.length()-4);
+      result=newer(latest,version)?url:"";
+      break;
+     }
+    }
+   }catch(Exception ignored){}
+   String url=result;
+   runOnUiThread(()->{
+    checking=false;
+    if(isDestroyed()||isFinishing())return;
+    button.setEnabled(true);button.setText("检查更新");
+    if(!manual&&!prefs.getBoolean("checkUpdates",true))return;
+    if(url==null){
+     if(manual)Toast.makeText(this,"暂时无法获取手机版更新，请稍后再试",Toast.LENGTH_LONG).show();
+     return;
+    }
+    if(url.isEmpty()){
+     prefs.edit().putLong("lastUpdateCheck",System.currentTimeMillis()).apply();
+     if(manual)Toast.makeText(this,"当前已是最新版本",Toast.LENGTH_SHORT).show();
+     return;
+    }
+    String latest=url.substring(url.lastIndexOf('/')+8,url.length()-4);
+    button.setText("发现新版 "+latest+" · 查看更新");
+    if(Cast.active||Remote.current!=null||!hasWindowFocus())return;
+    prefs.edit().putLong("lastUpdateCheck",System.currentTimeMillis()).apply();
+    new AlertDialog.Builder(this).setTitle("Sìglow "+latest+" 已发布")
+     .setMessage("下载完成后，打开 APK 确认安装。")
+     .setNegativeButton("稍后",null).setPositiveButton("下载新版",(d,w)->{
+      try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+      catch(ActivityNotFoundException ex){Toast.makeText(this,"请先安装浏览器",Toast.LENGTH_SHORT).show();}
+     }).show();
+   });
+  },"SiglowUpdates").start();
+ }
+ static boolean newer(String latest,String current){
+  String[] a=latest.split("[.]"),b=current.split("[.]");
+  for(int i=0;i<Math.max(a.length,b.length);i++){
+   int x=i<a.length?Integer.parseInt(a[i]):0,y=i<b.length?Integer.parseInt(b[i]):0;
+   if(x!=y)return x>y;
+  }
+  return false;
  }
  protected void onDestroy(){
   if(Remote.current!=null&&Remote.current.ui==this&&Remote.current.desktop)Remote.cancel();

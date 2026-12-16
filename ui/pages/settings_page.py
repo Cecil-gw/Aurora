@@ -416,6 +416,12 @@ class SettingsPage(QWidget):
         auto_row.addLayout(auto_column, 1)
         auto_row.addWidget(self.auto_update_check, 0, Qt.AlignVCenter)
         section.body.addLayout(auto_row)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("自动下载安装包到下载目录，安装前由我确认")), 1)
+        self.auto_download_update = ToggleSwitch(False)
+        self.auto_update_check.toggled.connect(self.auto_download_update.setEnabled)
+        row.addWidget(self.auto_download_update)
+        section.body.addLayout(row)
         self._update_url = ""
         return section
 
@@ -444,6 +450,8 @@ class SettingsPage(QWidget):
         self.vd_app.setText(vd_app_saved)
         self.auto_scan.setChecked(bool(settings.get("auto_scan", True)))
         self.auto_update_check.setChecked(bool(settings.get("auto_update_check", True)))
+        self.auto_download_update.setChecked(bool(settings.get("auto_download_update", False)))
+        self.auto_download_update.setEnabled(self.auto_update_check.isChecked())
         self.idle_interval.setValue(int(settings.get("scan_interval", 2)))
         self.casting_interval.setValue(int(settings.get("casting_scan_interval", 0)))
         self.footer_status.setText("")
@@ -514,6 +522,7 @@ class SettingsPage(QWidget):
             "casting_scan_interval": self.casting_interval.value(),
             "auto_scan": self.auto_scan.isChecked(),
             "auto_update_check": self.auto_update_check.isChecked(),
+            "auto_download_update": self.auto_download_update.isChecked(),
             "render_driver": self.render_driver.currentData(),
             "default_parameters": {
                 "video_codec": self.codec.currentData(),
@@ -575,6 +584,14 @@ class SettingsPage(QWidget):
         repolish(self.update_status)
 
     def set_update_available(self, info) -> None:
+        self.update_download_button.setText(tr("打开更新下载页"))
+        if info.local_file:
+            from pathlib import Path
+            self._update_url = Path(info.local_file).parent.as_uri()
+            self.update_download_button.setText(tr("打开下载目录"))
+            self.update_download_button.show()
+            self.set_update_status(tr("v{} 安装包已下载并通过校验。").format(info.version), "success")
+            return
         self._update_url = info.installer_url or info.html_url
         self.set_update_status(
             tr("发现新版本 v{}。当前版本 v{}，可打开下载页安装更新。").format(info.version, APP_VERSION),

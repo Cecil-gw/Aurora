@@ -1,9 +1,9 @@
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from utils.i18n import tr
@@ -73,6 +73,18 @@ class RemoteWindow(QWidget):
         self.resize(min(520, area.width()), min(800, int(area.height() * .85)))
         share = getattr(receiver,"share",False) is True
         self.receiver = receiver
+        if share:
+            self.preferences = QSettings("Aurora", "RemoteVideo")
+            self.fields = (
+                ("fps", "目标帧率", (15, 24, 30, 45, 60), " FPS"),
+                ("edge", "画面长边上限", (960, 1280, 1600, 1920, 2560, 3840), " px"),
+                ("mbps", "码率上限", (1, 2, 4, 6, 8, 12, 16, 24, 32, 50), " Mbps"),
+            )
+            receiver.video_options = tuple(
+                next((n for n in choices if str(n) == str(self.preferences.value(key, 0))), 0)
+                for key, _, choices, _ in self.fields)
+            if receiver.desktop:
+                receiver.desktop.policy.options = receiver.video_options
         self.last_frame = None
         self.was_maximized = False
         self.controls = (False, False)
@@ -105,6 +117,10 @@ class RemoteWindow(QWidget):
         self.keep = QCheckBox("记住此设备，下次凭投屏码可查看并控制电脑")
         column.addWidget(self.keep, 0, Qt.AlignCenter)
         column.addWidget(self.allow, 0, Qt.AlignCenter)
+        if share:
+            options = QPushButton(tr("投屏参数"))
+            options.clicked.connect(self.edit_video)
+            column.addWidget(options, 0, Qt.AlignCenter)
         column.addStretch()
         apk = QPushButton(tr("打开 APK 所在文件夹"))
         apk.setObjectName("GhostButton")
@@ -152,6 +168,41 @@ class RemoteWindow(QWidget):
         self.refresh()
         self.timer.start(12)
 
+    def edit_video(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("投屏参数"))
+        form = QFormLayout(dialog)
+        combos = []
+        for (_, label, choices, unit), value in zip(self.fields, self.receiver.video_options):
+            combo = QComboBox()
+            combo.addItem(tr("自动"), 0)
+            for n in choices:
+                combo.addItem(str(n) + unit, n)
+            combo.setCurrentIndex(combo.findData(value))
+            combos.append(combo)
+            form.addRow(tr(label), combo)
+        note = QLabel(tr("自动项跟随手机画质模式。手动设置仍受网络、编码能力和服务器限速影响。画面保持原比例。"))
+        note.setWordWrap(True)
+        note.setMinimumWidth(320)
+        form.addRow(note)
+        buttons = QDialogButtonBox()
+        reset = buttons.addButton(tr("恢复自动"), QDialogButtonBox.ResetRole)
+        reset.clicked.connect(lambda: [c.setCurrentIndex(0) for c in combos])
+        buttons.addButton(tr("取消"), QDialogButtonBox.RejectRole)
+        buttons.addButton(tr("应用"), QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec():
+            values = tuple(c.currentData() for c in combos)
+            for field, value in zip(self.fields, values):
+                self.preferences.setValue(field[0], value)
+            self.receiver.video_options = values
+            desktop = self.receiver.desktop
+            if desktop:
+                desktop.policy.options = values
+        dialog.deleteLater()
+
     def approve(self):
         if self.receiver.check:
             self.allow.setEnabled(False)
@@ -189,7 +240,11 @@ class RemoteWindow(QWidget):
                 self.qr_label.setPixmap(pix)
         desktop = getattr(self.receiver, "desktop", None)
         if getattr(self.receiver, "share", False) is True and desktop and hasattr(desktop, "screens"):
-            self.info.setText(f"屏幕 {desktop.index+1} / {len(desktop.screens)} · {desktop.fps} FPS")
+            text = f"屏幕 {desktop.index+1} / {len(desktop.screens)} · {desktop.fps} FPS"
+            encoder = getattr(desktop, "encoder", None)
+            if encoder:
+                text += f" · 目标 {encoder.target_bitrate/1e6:.1f} Mbps"
+            self.info.setText(text)
         self.switch.setVisible(bool(desktop and getattr(self.receiver,"share",False) is True and len(desktop.screens)>1))
         frame = self.receiver.frame
         controls = (frame is not None, frame is not None and self.receiver.volume_supported is True)

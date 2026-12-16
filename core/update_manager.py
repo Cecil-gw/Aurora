@@ -26,6 +26,8 @@ class UpdateInfo:
     html_url: str
     installer_url: str
     published_at: str
+    digest: str = ''
+    local_file: str = ''
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
@@ -91,9 +93,11 @@ class UpdateManager:
         if not latest_version or not is_newer_version(latest_version, self.current_version):
             return None
 
+        digest = ""
         installer_url = ""
         for asset in payload.get("assets") or []:
             if isinstance(asset, dict) and asset.get("name") in ("AuroraSetup.exe","SmartCastSetup.exe"):
+                digest = str(asset.get("digest") or "")
                 installer_url = str(asset.get("browser_download_url") or "").strip()
                 break
         return UpdateInfo(
@@ -103,6 +107,7 @@ class UpdateManager:
             notes=str(payload.get("body") or "").strip(),
             html_url=str(payload.get("html_url") or "").strip(),
             installer_url=installer_url,
+            digest=digest,
             published_at=str(payload.get("published_at") or "").strip(),
         )
 
@@ -156,3 +161,40 @@ class UpdateManager:
             published_at=published,
         )
 
+
+
+def cache_installer(info, folder, cancelled):
+    import hashlib
+    import tempfile
+    from pathlib import Path
+
+    if not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+){1,3}", info.tag_name):
+        return ""
+    expected = f"https://github.com/{UPDATE_REPOSITORY}/releases/download/{info.tag_name}/AuroraSetup.exe"
+    if info.installer_url != expected or not re.fullmatch("sha256:[a-f0-9]{64}", info.digest):
+        return ""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"AuroraSetup-{info.tag_name}.exe"
+    if dest.is_file():
+        with dest.open("rb") as existing:
+            if hashlib.file_digest(existing, "sha256").hexdigest() == info.digest[7:]:
+                return str(dest)
+    sha = hashlib.sha256()
+    temp = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+    try:
+        with temp, urllib.request.urlopen(expected, timeout=10) as response:
+            while not cancelled():
+                chunk = response.read(262144)
+                if not chunk:
+                    break
+                temp.write(chunk)
+                sha.update(chunk)
+                if temp.tell() > 1024**3:
+                    return ""
+        if cancelled() or sha.hexdigest() != info.digest[7:]:
+            return ""
+        Path(temp.name).replace(dest)
+        return str(dest)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)

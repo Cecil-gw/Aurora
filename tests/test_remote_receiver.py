@@ -96,7 +96,9 @@ class RemoteTest(unittest.IsolatedAsyncioTestCase):
             with patch("server.SmartCastServer.server.ice",return_value=[]), patch("core.desktop_video.DesktopVideo") as video:
                 video.return_value = VideoStreamTrack()
                 from unittest.mock import Mock,AsyncMock
+                video.return_value.policy=Mock()
                 video.return_value.pointer=Mock()
+                video.return_value.release_button=Mock()
                 video.return_value.release=AsyncMock()
                 desktop.start()
                 await self.wait_for(lambda: "投屏码" in desktop.status)
@@ -135,7 +137,9 @@ class RemoteTest(unittest.IsolatedAsyncioTestCase):
             with patch("server.SmartCastServer.server.ice",return_value=[]), patch("core.desktop_video.DesktopVideo") as video:
                 video.return_value = VideoStreamTrack()
                 from unittest.mock import Mock,AsyncMock
+                video.return_value.policy=Mock()
                 video.return_value.pointer=Mock()
+                video.return_value.release_button=Mock()
                 video.return_value.release=AsyncMock()
                 desktop.start()
                 await self.wait_for(lambda: "投屏码" in desktop.status)
@@ -182,7 +186,9 @@ class RemoteTest(unittest.IsolatedAsyncioTestCase):
             with patch("server.SmartCastServer.server.ice",return_value=[]), patch("core.desktop_video.DesktopVideo") as video:
                 video.return_value = VideoStreamTrack()
                 from unittest.mock import Mock,AsyncMock
+                video.return_value.policy=Mock()
                 video.return_value.pointer=Mock()
+                video.return_value.release_button=Mock()
                 video.return_value.release=AsyncMock()
                 desktop.start()
                 await self.wait_for(lambda: "投屏码" in desktop.status or desktop.standby)
