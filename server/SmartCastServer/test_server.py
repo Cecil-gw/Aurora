@@ -1,5 +1,7 @@
 import asyncio
 import unittest
+import tempfile
+from pathlib import Path
 from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 if __package__:
@@ -41,6 +43,22 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await desktop.receive_json())["challenge"],pending["challenge"])
         await phone.close()
         await desktop.close()
+
+    async def test_grant_survives_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def client():
+                return TestClient(TestServer(create_app(
+                    "127.0.0.1", "test", "secret", database=str(Path(tmp) / "access.sqlite"))))
+
+            async with client() as first:
+                invite = await (await first.post("/v1/access/invite", headers={
+                    "Authorization": "Bearer test"})).json()
+                grant = await (await first.post("/v1/access/redeem", headers={
+                    "X-Invite": invite["invite"]})).json()
+            async with client() as second:
+                async with second.ws_connect("/v1/desktop", headers={
+                        "Authorization": "Bearer " + grant["key"]}) as ws:
+                    self.assertIn("code", await ws.receive_json())
 
     async def test_invite(self):
         owner = {"Authorization":"Bearer test"}

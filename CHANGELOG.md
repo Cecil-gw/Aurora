@@ -2,6 +2,8 @@
 
 ## Aurora v1.4.0 与 Sìglow 0.13
 
+- 补上了 [服务端部署包和安装说明](server/SmartCastServer/README.md)。Debian 13 可以直接安装，Docker 版也会在重建容器后保留设备授权。
+
 - SmartCast 桌面端更名为 Aurora，Android 配套应用更名为 Sìglow。保留 USB 调试优先、局域网投屏和 USB 网络共享。
 - 新增 WebRTC 双向远程投屏、扫码配对和可信设备免码重连。电脑投到手机时可切换显示器、使用触控及虚拟键盘。
 - 增加自动匹配、画质优先和流畅优先。调整 H.264 编码帧率与码率分配，改善小字清晰度。可用时启用 DXGI 采集和 NVIDIA 硬件编码。

@@ -4,15 +4,35 @@ umask 077
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run as root"; exit 1; }
 ip=${1:?Pass the public IPv4 address as argument 1}
+mode=${2:-docker}
+case "$mode" in
+  systemd|docker) ;;
+  *) echo "Choose systemd or docker"; exit 1 ;;
+esac
+base=/opt/smartcast
+src=$PWD
+if [[ -e /etc/systemd/system/smartcast-signal.service || -e /etc/systemd/system/smartcast-turn.service ]]; then
+  echo "Existing systemd installation. Use update-debian.sh."
+  exit 1
+fi
+if [[ -e "$base/private/service.env" || -e "$base/private/server.key" || -e "$base/private/server.crt" || -d "$base/state" ]]; then
+  echo "Existing installation. Follow the upgrade instructions in README.md."
+  exit 1
+fi
+[[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || exit 1
+umask 022
+apt-get update
+apt-get install -y iproute2 openssl curl ca-certificates
+if [[ "$mode" == docker ]]; then
+  if ! docker compose version >/dev/null 2>&1; then
+    apt-get install -y docker.io docker-compose
+  fi
+  systemctl enable --now docker
+  docker compose version
+fi
+umask 077
 local_ip=$(ip -4 route get "$ip" | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1);exit}}')
 [[ "$local_ip" =~ ^[0-9.]+$ && "$ip" =~ ^[0-9.]+$ ]] || { echo "Unexpected server address. Check install.sh"; exit 1; }
-if ! docker compose version >/dev/null 2>&1 || ! command -v openssl >/dev/null || ! command -v curl >/dev/null; then
-  apt-get update
-  apt-get install -y docker.io docker-compose openssl curl ca-certificates
-fi
-systemctl enable --now docker
-docker compose version
-base=/opt/smartcast
 install -d -m 700 "$base" "$base/private"
 for f in Dockerfile .dockerignore compose.yaml server.py README.md; do
   if [[ "$PWD" != "$base" ]]; then install -m 644 "$f" "$base/$f"; fi
@@ -59,9 +79,13 @@ done
 chown root:65534 private/server.key private/server.crt private/turnserver.conf
 chmod 640 private/server.key private/server.crt private/turnserver.conf
 openssl x509 -in private/server.crt -noout -fingerprint -sha256 > private/fingerprint.txt
+if [[ "$mode" == systemd ]]; then
+  exec bash "$src/repair-debian.sh"
+fi
+install -d -o 65534 -g 65534 -m 700 "$base/state"
 docker compose config -q
 docker compose up -d --build
-curl -fsS --retry 8 --retry-connrefused --retry-delay 2 --cacert private/server.crt --connect-to "$ip:8443:127.0.0.1:8443" "https://$ip:8443/health"
+curl --noproxy '*' -fsS --retry 8 --retry-connrefused --retry-delay 2 --cacert private/server.crt --connect-to "$ip:8443:127.0.0.1:8443" "https://$ip:8443/health"
 echo
 docker compose ps
 docker compose exec -T signal python - "$local_ip" <<'PY'

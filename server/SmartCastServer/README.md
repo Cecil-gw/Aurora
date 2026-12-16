@@ -1,45 +1,71 @@
-# SmartCast Server 0.5.0
+# Aurora Server 0.5.0
 
-本包只部署 WebRTC 信令和 STUN/TURN 服务。远程控制需要 Aurora 1.4.0 和 Sìglow 0.13。配对后由手机用户逐次授权，控制通道断开时终止会话。没有网页投屏界面。请勿把安装成功当作跨网投屏已可用。
+如果你只在家里用 USB 或同一个 Wi-Fi 投屏，装好客户端就够了。想在外面用手机看家里的电脑，手上又没有朋友发的邀请码，再往下看。
 
-## 更新已安装的 Debian systemd 版本
+服务器负责帮两台设备找到彼此。能直连时，画面直接在电脑和手机之间传输。直连失败时，服务器会帮忙转发，这时才更吃服务器带宽。家里的电脑要保持开机，Aurora 也要处于等待连接的状态。
 
-从 0.1 的 repair-debian.sh 部署升级时，上传 SmartCastServer-0.5.0.tar.gz 到 /root，空闲时运行以下命令。更新会中断当前信令。无需使用 Docker，保留原来的证书、密钥和 TURN 服务配置。
+## 第一次搭建
 
-    cd /root && tar -xzf SmartCastServer-0.5.0.tar.gz && bash SmartCastServer-0.5.0/update-debian.sh
+准备一台有固定公网 IPv4 的 Debian 13 服务器。下面用 root 操作，默认这台机器没有运行其他 coturn 服务。原生安装会禁用系统自带的 coturn 默认实例，改由 smartcast-turn 管理。
 
-更新前运行信令测试，向本机 coturn 申请带认证的临时 UDP 中继地址并释放。失败时不会替换服务。成功后备份旧文件到 /opt/smartcast/backup-随机字符，切换信令程序并检查 HTTPS 版本。若重启或版本检查失败，自动恢复备份。看到 SmartCast Server 0.5.0 HTTPS OK 表示本地升级完成。公网可达性和跨网视频仍需两端测试。
+先在云平台防火墙和系统防火墙放行以下入站端口。
 
-本地开发时运行 python -m unittest test_server。另装 aiortc 和 aiohttp 后运行 python smoke_video.py，可用两个测试端验证直连视频，不会连接生产服务器。
-
-## 首次部署（Docker）
-
-适用于 Debian 13。请将示例地址 203.0.113.10 替换为服务器公网 IPv4。需要 root、可访问 Debian 软件源、Docker Hub 和 PyPI。上传 SmartCastServer-0.5.0.tar.gz 到 /root，在 OrcaTerm 执行
-
-    cd /root && tar -xzf SmartCastServer-0.5.0.tar.gz && bash SmartCastServer-0.5.0/install.sh 203.0.113.10
-
-脚本会安装缺失的 Docker、Compose、curl 和 OpenSSL，启用 Docker 自启动，创建 /opt/smartcast，生成私有证书和随机密钥，构建服务并执行本机 HTTPS 与 STUN 检查。不会修改 SSH、云防火墙或现有项目。服务启动后在主机上监听端口，部署前请确认云防火墙未放行不必要的端口。Docker 可能影响主机网络转发规则。更新时重新上传并执行同一命令，保留 private 目录。
-
-## 腾讯云轻量服务器防火墙
-
-等客户端就绪后再放行，能限定来源时请限定到自己的网络。请同时检查主机防火墙。不要公开 Docker 管理端口。
-
-|协议|端口|用途|
+|用途|协议|端口|
 |---|---|---|
-|TCP|8443|HTTPS / WSS|
-|UDP 和 TCP|3478|STUN 和 TURN|
-|UDP|49160–49179|TURN 媒体中继|
+|配对和设备授权|TCP|8443|
+|建立连接|TCP 和 UDP|3478|
+|转发画面|UDP|49160–49179|
 
-## 验证和维护
+下载 [服务端压缩包](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) 和 [校验文件](https://github.com/Cecil-gw/smartcast/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz.sha256)，把两个文件都传到服务器的 /root 目录。下面的 203.0.113.10 要换成你自己的公网 IPv4。
 
-安装输出应包含 smartcast、STUN binding OK，两个容器应处于运行状态。以上只检查本机，不代表已完成公网 TURN 分配和视频测试。出现错误时保留最后几行，勿发送密钥。
+    cd /root
+    sha256sum -c AuroraServer-0.5.0.tar.gz.sha256
+    tar -xzf AuroraServer-0.5.0.tar.gz
+    cd AuroraServer-0.5.0
+    bash install.sh 203.0.113.10 systemd
 
+校验显示 OK 后再解压。推荐上面的原生安装方式，不用下载 Docker 镜像。习惯用 Docker 的话，最后一行换成 `bash install.sh 203.0.113.10 docker`，两种方式选一种就行。
+
+看到 STUN binding OK 和 SmartCast local checks passed，说明原生服务在本机启动成功。Docker 版最后会显示 Signal health OK。日志里保留了 SmartCast 这个旧名字，方便老用户沿用原来的目录和命令。
+
+## 让电脑和手机连上
+
+在刚才解压的目录里，找个没人能看到终端的地方运行下面这条命令。
+
+    bash client-config.sh
+
+把输出的整行复制到电脑的「设备管理 → 网络连接设备 → 远程投屏 → 服务设置 → 自建服务器」。这行里有管理员令牌，只给自己的电脑用。安装脚本会自动生成密钥，service.env.example 只用来对照字段。
+
+想在手机上看电脑，就在 Aurora 选「电脑 → 手机」，用 Sìglow 扫描配对二维码，核对两边的四位数字。试着关掉手机 Wi-Fi，用移动网络连一次，能看到桌面并操作才算跨网测试成功。
+
+朋友想用这台服务器，在「服务设置」生成邀请码发给他就行。每个码只能用一次，15 分钟内有效。以后也能在这里撤销设备授权。
+
+## 已经装过的怎么升级
+
+如果你已经在用 0.5.0，设备授权也正常，就不用重装。升级前备份 /opt/smartcast/private 和授权数据，复制数据库时先停信令服务或使用 SQLite 在线备份。原生版数据在 /var/lib/smartcast-access，Docker 版在 /opt/smartcast/state。升级会短暂断开连接。
+
+**原生版**按上面的步骤校验、解压，进入新目录后只运行下面这一行。
+
+    bash update-debian.sh
+
+脚本会测试信令和 TURN，备份旧程序，再重启信令服务。看到 SmartCast Server 0.5.0 HTTPS OK 就完成了。旧证书和令牌会保留。
+
+**Docker 版**在新解压的目录运行以下命令，保留原来的 private 目录。
+
+    cd /root/AuroraServer-0.5.0
+    test -s /opt/smartcast/private/service.env && test ! -f /etc/systemd/system/smartcast-signal.service || exit 1
+    install -d -o 65534 -g 65534 -m 700 /opt/smartcast/state
+    install -m 644 Dockerfile .dockerignore compose.yaml server.py /opt/smartcast/
     cd /opt/smartcast
+    docker compose config -q && docker compose up -d --build
     docker compose ps
-    docker compose logs --tail 30
-    docker compose down
 
-最后一行用于停止服务，保留数据。恢复时运行 docker compose up -d。证书有效期 365 天，续签后需同步更新客户端信任的证书。不要分享 private/service.env、server.key、turnserver.conf 或 docker compose config 输出。仅将 server.crt 安全导入自己的客户端，桌面令牌仅供自己的电脑使用，不要内置进分发版。
+## 连不上时先看哪里
+
+- 电脑拿不到配对码，先核对公网地址和 TCP 8443。换过证书的话，重新运行 client-config.sh 更新电脑配置。
+- 能扫码却一直没画面，先检查 3478 和 UDP 49160–49179。安装时的本机检查无法验证云防火墙是否已放行。
+- 原生版用 `journalctl -u smartcast-signal -u smartcast-turn -n 30` 查看日志。Docker 版在 /opt/smartcast 运行 `docker compose logs --tail 30`。排查时别把管理员配置、私钥或令牌贴出来。
+- 自签证书有效期 365 天，请提前安排更换。服务设置中的信令字节数不包含完整视频流量，实际用量以云平台账单为准，建议开通流量告警。
 
 ## 客户端接入约定
 

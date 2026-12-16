@@ -8,8 +8,11 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     env_file: ./private/service.env
+    environment:
+      STATE_DIRECTORY: /var/lib/aurora
     ports: ["8443:8443/tcp"]
     volumes:
+      - ./state:/var/lib/aurora
       - ./private/server.crt:/run/keys/server.crt:ro
       - ./private/server.key:/run/keys/server.key:ro
     logging: &logs
