@@ -26,9 +26,10 @@ def main():
         assert not dialog.isVisible()
         assert page.receiver is not None
         page.set_devices([])
-        assert page.stack.currentWidget() is page.screen
-        assert page.receiver.pin[:6] in page.screen.text()
-        page.stop_receiver.click()
+        assert page.stack.currentWidget() is page.empty_state
+        assert page.aircast_window.isWindow() and page.aircast_window.isVisible()
+        assert page.receiver.pin[:6] in page.aircast_window.waiting.text()
+        page.aircast_window.close()
         assert page.receiver is None
         assert page.stack.currentWidget() is page.empty_state
         dialog.mode_buttons[0].click()

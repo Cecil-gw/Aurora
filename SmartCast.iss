@@ -1,7 +1,7 @@
 ﻿; Aurora Windows 安装包脚本 (Inno Setup 7)
 
 #define MyAppName "Aurora"
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "1.5.4"
 #define MyAppPublisher "Aurora"
 #define MyAppExeName "Aurora.exe"
 

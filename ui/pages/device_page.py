@@ -151,8 +151,11 @@ class DevicePage(QWidget):
             self.address_timer.stop()
             self.receiver.stop()
             self.receiver = self.last_frame = None
-            self.screen.clear()
-            self.screen.setTextFormat(Qt.RichText)
+            window = getattr(self, "aircast_window", None)
+            self.aircast_window = None
+            if window:
+                window.allow_close = True
+                window.close()
             self.stack.setCurrentWidget(self.scroll if self._devices else self.empty_state)
             self.stop_receiver.hide()
             self.apk_folder.hide()
@@ -167,7 +170,11 @@ class DevicePage(QWidget):
         self.receiver = receiver
         self.stop_receiver.show()
         self.apk_folder.show()
-        self.stack.setCurrentWidget(self.screen)
+        from ui.local_cast_window import LocalCastWindow
+        self.aircast_window = LocalCastWindow(lambda: self.toggle_aircast())
+        self.screen = self.aircast_window.picture
+        self.aircast_window.show()
+        self.stack.setCurrentWidget(self.scroll if self._devices else self.empty_state)
         self.last_frame = None
         self._reason = reason + " · " if reason else ""
         self.wait_text = ""
@@ -176,28 +183,42 @@ class DevicePage(QWidget):
         self.video_timer.start(16)
 
     def _refresh_addresses(self):
-        if self.receiver is None or self.last_frame is not None:
+        if self.receiver is None or self.receiver.frame is not None:
             return
         from PySide6.QtNetwork import QNetworkInterface
-        ips = [f"{nic.humanReadableName()} · {entry.ip().toString()}"
-               for nic in QNetworkInterface.allInterfaces() if nic.flags() & QNetworkInterface.IsUp
-               for entry in nic.addressEntries()
-               if entry.ip().toIPv4Address() and not entry.ip().isLoopback() and not entry.ip().isLinkLocal()]
         from html import escape
-        ips = [escape(ip) for ip in ips]
+        physical, virtual = [], []
+        for nic in QNetworkInterface.allInterfaces():
+            if not nic.flags() & QNetworkInterface.IsUp:
+                continue
+            name = nic.humanReadableName()
+            other = any(word in name.lower() for word in
+                        ("vethernet", "wsl", "hyper-v", "virtualbox", "vmware", "loopback", "vpn"))
+            for entry in nic.addressEntries():
+                ip = entry.ip()
+                if ip.toIPv4Address() and not ip.isLoopback() and not ip.isLinkLocal():
+                    line = f"{escape(name)} &nbsp; <b>{escape(ip.toString())}</b>"
+                    (virtual if other else physical).append(line)
+        addresses = "<br>".join(physical) or tr("未找到可用地址，请检查 Wi-Fi 或 USB 网络共享")
         text = (
-            f"<div style='color:{COLORS['muted']};font-size:14px'>"
-            f"<p style='font-size:18px;color:{COLORS['text']}'><b>{escape(self._reason)}{tr('等待Sìglow APK 连接')}</b></p>"
-            f"<p>{tr('手机开启 USB 网络共享或连接可互访的 Wi-Fi。打开Sìglow，核对编号并允许共享。')}</p>"
-            f"<p style='font-size:32px;color:{COLORS['accent_pressed']}'><b>"
-            f"{self.receiver.pin[:6]} &nbsp; {self.receiver.pin[6:12]}</b></p>"
-            f"<p>{tr('仅传画面，不含声音和反向控制。USB 网络共享可能消耗移动流量。')}</p>"
-            f"<p>{tr('找不到编号时，在手机上输入对应网卡的 IP')}</p>"
-            f"<p style='color:{COLORS['text']}'>{'<br>'.join(ips) or tr('未检测到局域网地址')}</p></div>"
+            "<div style='color:#263d33;font-size:15px'>"
+            f"<p style='font-size:22px'><b>{tr('等待手机投屏')}</b></p>"
+            f"<p>{tr('电脑已经开始接收。现在请在手机上操作：')}</p>"
+            f"<p><b>1.</b> {tr('打开 Sìglow → 本地投屏到电脑 → 展开连接步骤。')}</p>"
+            f"<p><b>2.</b> {tr('连接同一可互访的 Wi-Fi，或插线后手动开启 USB 网络共享。')}</p>"
+            f"<p><b>3.</b> {tr('点「查找电脑」，在搜索结果里点下面这个编号，然后允许共享屏幕。')}</p>"
+            "<div style='background:#deede3;color:#245c46'>"
+            f"<p style='font-size:27px'><b>{self.receiver.pin[:6]} &nbsp; {self.receiver.pin[6:12]}</b></p></div>"
+            f"<p><b>{tr('编号只用来核对，不需要手动填写，也不是远程投屏的六位码。')}</b></p>"
+            f"<p style='font-size:18px'><b>{tr('查找不到电脑？')}</b></p>"
+            f"<p>{tr('手机点「找不到电脑？手动填地址」，填写下方对应网卡的 IPv4 地址，再点「查找这个地址」。')}</p>"
+            f"<p style='color:#245c46'>{addresses}</p>"
+            + (f"<p style='color:#53675d'>{tr('虚拟网卡地址，通常不需要填写：')}<br>{'<br>'.join(virtual)}</p>" if virtual else "")
+            + f"<p style='color:#53675d'>{tr('本地模式仅传画面，不含声音和反向控制。USB 网络共享可能消耗移动流量。')}</p></div>"
         )
         if text != self.wait_text:
             self.wait_text = text
-            self.screen.setText(text)
+            self.aircast_window.show_waiting(text)
 
     def draw_aircast(self):
         if self.receiver is None:
@@ -205,15 +226,20 @@ class DevicePage(QWidget):
         frame = self.receiver.frame
         ratio = self.screen.devicePixelRatioF()
         size = self.screen.size() * ratio
-        if frame is self.last_frame and (frame is None or size == self.last_size):
+        if frame is None:
+            self._refresh_addresses()
+            self.aircast_window.show_waiting(self.wait_text)
+            self.last_frame = None
+            return
+        if frame is self.last_frame and size == self.last_size:
             return
         self.last_frame, self.last_size = frame, size
         if frame is None:
-            self.screen.setText(self.wait_text)
+            self.aircast_window.show_waiting(self.wait_text)
         else:
             image = frame.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             image.setDevicePixelRatio(ratio)
-            self.screen.setPixmap(QPixmap.fromImage(image))
+            self.aircast_window.show_frame(QPixmap.fromImage(image))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

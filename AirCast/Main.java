@@ -10,6 +10,20 @@ import java.util.*;
 public class Main extends Activity {
  LinearLayout list; TextView state; String host,pin; int epoch;
  EditText address;
+ LinearLayout localBody;
+ Button stopConnection;
+ final Handler uiHandler=new Handler(Looper.getMainLooper());
+ final Runnable refreshConnection=new Runnable(){
+  public void run(){
+   if(stopConnection!=null)stopConnection.setVisibility(Cast.active||Remote.current!=null?0:8);
+   uiHandler.postDelayed(this,700);
+  }
+ };
+ void explain(LinearLayout parent,String text){
+  TextView hint=label(text,13,0xff63776c,false);
+  hint.setPadding(0,dp(7),0,dp(2));hint.setLineSpacing(dp(3),1);
+  parent.addView(hint);
+ }
  UsbAccessory accessory;
  void share(){
   if(!Cast.active)startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),1);
@@ -24,6 +38,7 @@ public class Main extends Activity {
     state.setText("请重新插拔数据线，选择Sìglow并允许 USB 配件访问。");return true;
    }
    ++epoch;list.removeAllViews();accessory=item;
+   if(localBody!=null)localBody.setVisibility(0);
    state.setText("已连接 SmartCast USB 配件，请确认屏幕共享。");
    Button retry=new Button(this);retry.setText("通过 USB 共享屏幕");
    retry.setOnClickListener(v->usb());list.addView(retry);
@@ -83,24 +98,32 @@ public class Main extends Activity {
   hero.addView(art,new FrameLayout.LayoutParams(dp(230),dp(350),53));
   LinearLayout copy=new LinearLayout(this);copy.setOrientation(1);
   copy.setPadding(dp(18),dp(22),0,0);hero.addView(copy);
-  copy.addView(label("AURORA   /   13",11,0xff507964,true));
+  copy.addView(label("AURORA   /   SÌGLOW",11,0xff507964,true));
   copy.addView(label("Sìglow",29,0xff203e30,true));
   copy.addView(label("跨网络 · 双向控制",13,0xff426651,false));
   Button resume=new Button(this);resume.setText("连接我的电脑  ›");style(resume,true);
   resume.getLayoutParams().width=dp(152);copy.addView(resume);
-  state=label("首次连接请在电脑上生成投屏码",14,0xff496855,false);
+  state=label("先在电脑上选择连接方式，再从下方开始",14,0xff496855,false);
   state.setPadding(dp(8),dp(14),dp(8),0);root.addView(state);
   list=new LinearLayout(this);list.setOrientation(1);
   resume.setOnClickListener(v->{
    if(Cast.active){state.setText("请先停止共享");return;}
+   if(Remote.current!=null){state.setText("当前已有连接，请先断开");return;}
+   if(!getPreferences(0).contains("endpoint")){
+    state.setText("第一次连接，请在下方扫描电脑的远程投屏二维码");return;
+   }
    ++epoch;list.removeAllViews();Remote.cancel();
    Remote.current=new Remote(this);Remote.current.desktop=true;Remote.current.connect("");
   });
   LinearLayout box=panel(root);
-  box.addView(label("投屏配对",19,0xff233a30,true));
-  box.addView(label("输入电脑上的六位码，再选择投屏方向",13,0xff63776c,false));
+  box.addView(label("远程投屏",19,0xff233a30,true));
+  explain(box,"在 Aurora 打开「网络连接设备 → 远程投屏」，选好方向，再用手机扫码。");
+  explain(box,"手机看电脑、电脑看手机都从这里连接，扫码后会按电脑选择的方向开始。");
   address=new EditText(this);address.setHint("电脑 IPv4 地址（留空自动查找）");field(address);
-  Button refresh=new Button(this);refresh.setText("查找局域网电脑");refresh.setOnClickListener(v->scan());
+  Button refresh=new Button(this);refresh.setText("查找电脑");
+  refresh.setOnClickListener(v->{
+   address.setText("");scan();
+  });
   code=new EditText(this);
   Button qr=new Button(this);style(qr,true);qr.setText("扫码配对");
   qr.setOnClickListener(v->{
@@ -111,14 +134,24 @@ public class Main extends Activity {
   });
   box.addView(qr);
   qr.setOnLongClickListener(v->{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),10);return true;});
-  qr.setText("扫码配对 · 长按选图");
+  qr.setText("扫描电脑二维码");
+  explain(box,"二维码在相册里？长按上面的按钮选图。配对过的电脑可用顶部「连接我的电脑」重连，电脑需要保持等待连接。");
+  Button manualToggle=new Button(this);manualToggle.setText("手动输入投屏码  ▾");style(manualToggle,false);box.addView(manualToggle);
+  LinearLayout manual=new LinearLayout(this);manual.setOrientation(1);manual.setVisibility(8);box.addView(manual);
+  manualToggle.setOnClickListener(v->{
+   boolean open=manual.getVisibility()!=0;manual.setVisibility(open?0:8);
+   manualToggle.setText(open?"收起手动配对  ▴":"手动输入投屏码  ▾");
+   code.setError(null);
+  });
+  explain(manual,"先用二维码配置这台服务器，以后可输入电脑显示的六位码。下方方向需要和电脑保持一致。");
   code.setHint("远程投屏 · 六位投屏码");
   code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
-  field(code);code.setGravity(17);code.setLetterSpacing(.12f);code.setHint("六位投屏码");box.addView(code);
+  field(code);code.setGravity(17);code.setLetterSpacing(.12f);code.setHint("六位投屏码");manual.addView(code);
   Button connect=new Button(this);connectPhone=connect;connect.setText("连接并允许电脑控制");
   connect.setOnClickListener(v->{
-   if(Cast.active){state.setText("请先停止共享");return;}
+   if(Cast.active||Remote.current!=null){state.setText("请先断开当前连接");return;}
+   if(!getPreferences(0).contains("endpoint")){state.setText("请先扫描一次电脑二维码，保存服务器信息");return;}
    if(!code.getText().toString().matches("[0-9]{6}")){code.setError("请输入六位数字");return;}
    ++epoch;list.removeAllViews();
    if(Control.enabled==null){
@@ -129,10 +162,11 @@ public class Main extends Activity {
     return;
    }
    Remote.begin(this,code.getText().toString());
-  });style(connect,false);connect.setText("共享本机画面给电脑");
-  Button desktop=new Button(this);desktop.setText("接收电脑画面 · 触控电脑");
+  });style(connect,false);connect.setText("手机 → 电脑");
+  Button desktop=new Button(this);desktop.setText("电脑 → 手机");
   desktop.setOnClickListener(v->{
-   if(Cast.active){state.setText("请先停止共享");return;}
+   if(Cast.active||Remote.current!=null){state.setText("请先断开当前连接");return;}
+   if(!getPreferences(0).contains("endpoint")){state.setText("请先扫描一次电脑二维码，保存服务器信息");return;}
    String digits=code.getText().toString();
    if(!digits.matches("[0-9]{6}")){code.setError("请输入六位数字");return;}
    ++epoch;list.removeAllViews();
@@ -140,19 +174,48 @@ public class Main extends Activity {
    Remote.current=new Remote(this);
    Remote.current.desktop=true;
    Remote.current.connect(digits);
-  });style(desktop,true);box.addView(desktop);box.addView(connect);
+  });style(desktop,true);manual.addView(desktop);manual.addView(connect);
   LinearLayout more=panel(root);
-  more.addView(label("局域网与 USB",18,0xff233a30,true));
-  more.addView(address);style(refresh,false);more.addView(refresh);more.addView(list);
-  Button test=new Button(this);test.setText("检查远程连接");
-  test.setOnClickListener(v->{if(!Cast.active&&Remote.current==null){++epoch;Remote.begin(this,null);}});
-  style(test,false);
-  Button stop=new Button(this);stop.setText("停止共享");stop.setOnClickListener(v->{Remote.cancel();stopService(new Intent(this,Cast.class));});style(stop,false);stop.setTextColor(0xffa25050);
-  Button tether=new Button(this);tether.setText("USB 网络共享设置");
+  more.addView(label("本地投屏到电脑",18,0xff233a30,true));
+  explain(more,"同一 Wi-Fi 或 USB 网络共享时使用，不需要开启 USB 调试。本地模式只传画面。");
+  Button localToggle=new Button(this);localToggle.setText("展开连接步骤  ▾");style(localToggle,false);more.addView(localToggle);
+  localBody=new LinearLayout(this);localBody.setOrientation(1);localBody.setVisibility(8);more.addView(localBody);
+  localToggle.setOnClickListener(v->{
+   boolean open=localBody.getVisibility()!=0;localBody.setVisibility(open?0:8);
+   localToggle.setText(open?"收起连接步骤  ▴":"展开连接步骤  ▾");
+  });
+  explain(localBody,"1. 电脑打开「网络连接设备 → Sìglow APK」，点击「开始接收」。");
+  explain(localBody,"2. 手机与电脑连接同一可互访的 Wi-Fi。用数据线连接时，先开启下方的 USB 网络共享。");
+  Button tether=new Button(this);tether.setText("打开 USB 网络共享设置");style(tether,false);
   tether.setOnClickListener(v->{
    try{startActivity(new Intent().setClassName("com.android.settings","com.android.settings.TetherSettings"));}
    catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));}
-  });style(tether,false);more.addView(tether);root.addView(test);root.addView(stop);
+  });
+  localBody.addView(tether);
+  explain(localBody,"手机系统需要你手动开启共享。只插数据线不会自动连接，USB 网络共享可能消耗移动流量。");
+  explain(localBody,"3. 点击「查找电脑」，核对电脑接收窗口里的编号，再点编号共享屏幕。");
+  style(refresh,true);localBody.addView(refresh);localBody.addView(list);
+  Button ipToggle=new Button(this);ipToggle.setText("找不到电脑？手动填地址  ▾");style(ipToggle,false);localBody.addView(ipToggle);
+  LinearLayout ipBox=new LinearLayout(this);ipBox.setOrientation(1);ipBox.setVisibility(8);localBody.addView(ipBox);
+  ipToggle.setOnClickListener(v->{
+   boolean open=ipBox.getVisibility()!=0;ipBox.setVisibility(open?0:8);
+   ipToggle.setText(open?"收起手动地址  ▴":"找不到电脑？手动填地址  ▾");
+  });
+  explain(ipBox,"填电脑接收窗口里对应 Wi-Fi 或 USB 网卡的 IPv4 地址。校园网隔离时，填地址也可能无法连接。");
+  address.setHint("电脑接收窗口显示的 IPv4 地址");
+  ipBox.addView(address);
+  Button findIp=new Button(this);findIp.setText("查找这个地址");style(findIp,false);ipBox.addView(findIp);
+  findIp.setOnClickListener(v->{
+   if(address.getText().toString().trim().isEmpty()){address.setError("请输入电脑 IPv4 地址");return;}
+   scan();
+  });
+  stopConnection=new Button(this);stopConnection.setText("断开当前连接");style(stopConnection,false);stopConnection.setTextColor(0xffa25050);
+  stopConnection.setVisibility(8);
+  stopConnection.setOnClickListener(v->{
+   ++epoch;Remote.cancel();stopService(new Intent(this,Cast.class));state.setText("已断开连接");
+   stopConnection.setVisibility(8);
+  });
+  root.addView(stopConnection);
   addUpdates(root);
   usb();
  }
@@ -244,11 +307,16 @@ public class Main extends Activity {
   }
   return false;
  }
+ protected void onResume(){
+  super.onResume();uiHandler.removeCallbacks(refreshConnection);uiHandler.post(refreshConnection);
+ }
  protected void onDestroy(){
+  uiHandler.removeCallbacks(refreshConnection);
   if(Remote.current!=null&&Remote.current.ui==this&&Remote.current.desktop)Remote.cancel();
   super.onDestroy();
  }
  void scan(){
+  if(Cast.active||Remote.current!=null){state.setText("请先断开当前连接，再查找电脑");return;}
   String ip=address.getText().toString().trim();
   if(!ip.isEmpty()&&!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()){
    address.setError("请输入完整的 IPv4 地址");return;
@@ -259,8 +327,25 @@ public class Main extends Activity {
    try(DatagramSocket s=new DatagramSocket()){
     s.setBroadcast(true);s.setSoTimeout(650);
     byte[] q="AirCast1".getBytes();
+    Set<InetAddress> targets=new HashSet<>();
+    targets.add(InetAddress.getByName(ip.isEmpty()?"255.255.255.255":ip));
+    if(ip.isEmpty()){
+     for(NetworkInterface nic:Collections.list(NetworkInterface.getNetworkInterfaces())){
+      if(!nic.isUp()||nic.isLoopback())continue;
+      for(InterfaceAddress item:nic.getInterfaceAddresses())
+       if(item.getBroadcast()!=null)targets.add(item.getBroadcast());
+     }
+     android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+     for(android.net.Network network:cm.getAllNetworks()){
+      android.net.LinkProperties links=cm.getLinkProperties(network);
+      if(links!=null)for(android.net.RouteInfo route:links.getRoutes()){
+       InetAddress gateway=route.getGateway();
+       if(gateway instanceof Inet4Address&&!gateway.isAnyLocalAddress())targets.add(gateway);
+      }
+     }
+    }
     for(int i=0;i<6;i++){
-     s.send(new DatagramPacket(q,q.length,InetAddress.getByName(ip.isEmpty()?"255.255.255.255":ip),38675));
+     for(InetAddress target:targets)try{s.send(new DatagramPacket(q,q.length,target,38675));}catch(java.io.IOException ignored){}
      long end=SystemClock.elapsedRealtime()+600;
      while(SystemClock.elapsedRealtime()<end){
       DatagramPacket r=new DatagramPacket(new byte[100],100);
@@ -272,7 +357,7 @@ public class Main extends Activity {
       runOnUiThread(()->{
        if(n!=epoch)return;
        state.setText("请核对电脑上的编号，点选后按系统提示共享屏幕。");
-       Button btn=new Button(this);btn.setText(key.substring(0,6)+"  "+key.substring(6,12));btn.setAllCaps(false);
+       Button btn=new Button(this);style(btn,false);btn.setText("连接 "+addr+" · 编号 "+key.substring(0,6)+" "+key.substring(6,12));btn.setAllCaps(false);
        btn.setOnClickListener(v->{
         if(Cast.active){Toast.makeText(this,"请先停止当前共享",0).show();return;}
         accessory=null;host=addr;pin=key;
@@ -282,7 +367,7 @@ public class Main extends Activity {
      }
     }
    }catch(Exception ignored){}
-   runOnUiThread(()->{if(n==epoch&&list.getChildCount()==0)state.setText("未找到电脑。请打开接收端，确认连接同一局域网，并允许专用网络防火墙访问。");});
+   runOnUiThread(()->{if(n==epoch&&list.getChildCount()==0)state.setText("未找到电脑。请先在 Aurora 启动本地接收。USB 连接需要手动开启 USB 网络共享；也可输入电脑接收窗口显示的 IPv4 地址。检查防火墙是否允许 TCP 和 UDP 38675。");});
   }).start();
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
@@ -302,6 +387,7 @@ public class Main extends Activity {
   scanner.show();
  }
  protected void onPause(){
+  uiHandler.removeCallbacks(refreshConnection);
   if(scanner!=null)scanner.dismiss();
   super.onPause();
  }

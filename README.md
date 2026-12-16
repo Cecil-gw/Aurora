@@ -21,19 +21,27 @@
 
 | 设备 | 下载 | 安装 |
 |---|---|---|
-| Windows 10/11 x64 | [Aurora 1.5.0 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/AuroraSetup.exe) | 退出旧版后运行 |
-| Windows 免安装 | [Aurora 便携版](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/Aurora-Portable.zip) | 解压整个目录，运行 Aurora.exe |
-| Android 8.0+ | [Sìglow 0.15](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/Siglow-0.15.apk) | 在手机或平板打开 APK，按系统提示安装 |
+| Windows 10/11 x64 | [Aurora 1.5.4 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.4/AuroraSetup.exe) | 退出旧版后运行 |
+| Windows 免安装 | [Aurora 便携版](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.4/Aurora-Portable.zip) | 解压整个目录，运行 Aurora.exe |
+| Android 8.0+ | [Sìglow 0.19](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.4/Siglow-0.19.apk) | 在手机或平板打开 APK，按系统提示安装 |
 | Debian 13（可选） | [Aurora Server 0.5.0](https://github.com/Cecil-gw/Aurora/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) | [自己搭建远程投屏服务](server/SmartCastServer/README.md) |
 
-[更新日志](CHANGELOG.md) · [SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.0/SHA256SUMS.txt)
+[更新日志](CHANGELOG.md) · [SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.4/SHA256SUMS.txt)
+
+## 不开 USB 调试的本地投屏
+
+在电脑的「网络连接设备 → Sìglow APK」点击「开始接收」，会打开独立窗口。手机打开 Sìglow 的「本地投屏到电脑」，展开步骤后查找电脑，核对两边编号并允许共享。编号不用填写。
+
+查找不到时，展开手机的「找不到电脑？手动填地址」，填写电脑接收窗口里对应 Wi-Fi 或 USB 网卡的 IPv4 地址。两端需要处于可互访网络，也可以插线后手动开启 USB 网络共享。校园网隔离可能导致发现和连接失败。本地模式只传画面，不含声音和反向控制。
+
+手机投屏窗口保留最小化、最大化和关闭按钮，支持拖动缩放。远程手机投屏时按 Ctrl+P 可调整帧率、画面长边和码率上限，F11 切换全屏。
 
 ## 双向远程投屏
 
 本地投屏不需要账号或服务器。跨网时两端都需联网，优先直连，必要时通过 TURN 中继，可能消耗移动流量。
 
 1. 在 Aurora 打开「设备管理 → 网络连接设备 → 远程投屏」。首次使用粘贴管理员提供的完整邀请码，或选择自建服务器并按提示填写 IPv4、证书指纹和桌面令牌。邀请码 15 分钟内有效，仅能兑换一次。不要分享管理员令牌。
-2. 想在手机看电脑，选「电脑 → 手机」。想在电脑操作手机，选「手机 → 电脑」。生成配对码后，在 Sìglow 点「扫码配对」，允许相机并对准二维码，或长按按钮从相册选择。只确认可信电脑，核对两端四位数字。
+2. 想在手机看电脑，选「电脑 → 手机」。想在电脑操作手机，选「手机 → 电脑」。生成配对码后，在 Sìglow 点「扫描电脑二维码」，允许相机并对准二维码，或长按按钮从相册选择。只确认可信电脑，核对两端四位数字。
 3. 电脑投到手机时，单指按住拖动，双指轻点为右键、上下滑动滚动。点「直触」切到触控板模式。电脑共享窗口的「投屏参数」可设置帧率、画面长边和码率上限，默认自动。顶部可切屏、打开键盘和切换画质。阅读小字选「画质优先」，视频选「流畅优先」，默认自动匹配。受屏幕、网络和编码能力影响，无法保证固定帧率或无损画质。
 4. 自有设备可勾选「记住此设备」。保持电脑唤醒、联网并打开远程窗口，手机点「连接我的电脑」免码重连。最近记住的一台设备可查看和控制电脑各屏幕。在「服务设置」取消免确认，或关闭远程窗口停止等待。
 5. 手机投到电脑时，按提示开启 Sìglow 无障碍服务并允许本次屏幕共享。可在手机停止共享。受保护内容可能黑屏。

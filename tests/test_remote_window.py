@@ -44,6 +44,14 @@ def test_independent_remote_window():
         action = receiver.send_control.call_args.args[0]
         assert action["action"] == "gesture"
         assert abs(action["x"] - .5) < .01 and abs(action["y"] - .5) < .01
+        assert not window.windowFlags() & Qt.FramelessWindowHint
+        assert window.video.size() == window.size()
+        assert not window.bar.isVisible()
+        # Introduce letterboxing before testing clicks outside the picture.
+        window.resize(window.width()+180,window.height())
+        app.processEvents()
+        window.refresh()
+        assert window.video.normalized(QPoint(2, 2)) is None
         QTest.mouseClick(window.video, Qt.LeftButton, pos=QPoint(2, 2))
         assert receiver.send_control.call_count == 1
         QTest.mouseClick(window.video, Qt.RightButton, pos=center)

@@ -10,6 +10,7 @@ PORT=38675
 
 class Receiver:
     def __init__(self):
+        self.status = "等待手机连接"
         self.frame = None
         self.client = None
         self.stopped = threading.Event()
@@ -68,26 +69,39 @@ class Receiver:
                 raw, _ = self.tcp.accept()
                 with raw, self.ctx.wrap_socket(raw, server_side=True, do_handshake_on_connect=False) as conn:
                     self.client = conn
+                    self.status = "手机已连接，等待画面"
                     if self.stopped.is_set():
                         return
-                    conn.settimeout(8)
+                    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    conn.settimeout(15)
                     conn.do_handshake()
                     with conn.makefile("rb") as src:
                         self.decode(src)
-            except (OSError, ValueError, struct.error, av.error.FFmpegError):
+            except (OSError, ValueError, struct.error, EOFError, av.error.FFmpegError):
+                self.status = "连接中断，请在手机重新选择此电脑"
                 continue
             finally:
                 self.client = None
                 self.frame = None
 
+    @staticmethod
+    def read_exact(src, size):
+        data = bytearray()
+        while len(data) < size:
+            chunk = src.read(size-len(data))
+            if not chunk:
+                raise EOFError("手机已断开")
+            data.extend(chunk)
+        return bytes(data)
+
     def decode(self, src):
         decoder = av.CodecContext.create("h264", "r")
         decoder.thread_count = 1
         while not self.stopped.is_set():
-            size, = struct.unpack(">I", src.read(4))
+            size, = struct.unpack(">I", self.read_exact(src, 4))
             if not 0 < size <= 8388608:
                 return
-            data = src.read(size)
+            data = self.read_exact(src, size)
             if len(data) != size:
                 return
             for packet in decoder.parse(data):

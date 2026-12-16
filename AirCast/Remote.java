@@ -2,6 +2,7 @@ package local.aircast;
 import android.content.Intent;
 import android.media.projection.*;
 import android.os.*;
+import android.widget.*;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import java.io.*;
@@ -61,6 +62,41 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   if(ok)draft.setText("");else draft.setError("未确认输入，请检查电脑端版本及光标位置");
   draft.requestFocus();
  }
+ boolean vkReady;
+ final Map<String,Button> modifiers=new LinkedHashMap<>();
+ void clearModifiers(){
+  for(Button b:modifiers.values())b.setBackground(ui.rounded(0xffdceae6,8));
+  modifiers.clear();
+ }
+ void keyPress(String key,Button button){
+  if(key.equals("收起")){keyboard.dismiss();return;}
+  if(!vkReady){draft.setError("完整键盘需要更新电脑端");return;}
+  if(Arrays.asList("Ctrl","Alt","Shift","Win").contains(key)){
+   boolean off=modifiers.remove(key)!=null;
+   if(!off)modifiers.put(key,button);
+   button.setBackground(ui.rounded(off?0xffdceae6:0xff78d9bb,8));return;
+  }
+  try{
+   JSONObject data=new JSONObject().put("action","key").put("value",key)
+    .put("mods",new JSONArray(modifiers.keySet()));
+   if(!pointer.send("vk:"+data))draft.setError("连接繁忙，请重试");
+  }catch(Exception ex){draft.setError("按键发送失败");}
+  clearModifiers();
+ }
+ void keyRow(LinearLayout panel,String spec){
+  LinearLayout row=new LinearLayout(ui);panel.addView(row);
+  for(String token:spec.split(" ")){
+   String[] parts=token.split(":",2);
+   Button button=new Button(ui);button.setAllCaps(false);button.setText(parts[0]);
+   String key=parts[parts.length-1];
+   button.setTextColor(0xff173d36);button.setTextSize(14);button.setPadding(0,0,0,0);
+   button.setMinWidth(0);button.setMinimumWidth(0);
+   button.setBackground(ui.rounded(parts[0].length()>1?0xffdceae6:0xffffffff,8));
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(39),key.equals("Space")?3:parts[0].length()>2?1.55f:1);
+   lp.setMargins(ui.dp(2),ui.dp(2),ui.dp(2),ui.dp(2));row.addView(button,lp);
+   button.setOnClickListener(v->keyPress(key,button));
+  }
+ }
  void showKeys(){
   if(closed||incoming==null||control.state()!=DataChannel.State.OPEN)return;
   if(keyboard!=null){keyboard.show();return;}
@@ -76,29 +112,33 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   line.addView(send,new android.widget.LinearLayout.LayoutParams(ui.dp(72),ui.dp(48)));
   send.setOnClickListener(v->sendKey("text",draft.getText().toString()));
   draft.setOnEditorActionListener((v,id,event)->{send.performClick();return true;});
-  android.widget.HorizontalScrollView scroll=new android.widget.HorizontalScrollView(ui);
-  android.widget.LinearLayout keys=new android.widget.LinearLayout(ui);scroll.addView(keys);panel.addView(scroll);
-  String[] names={"回车","退格","←","→","↑","↓","Tab","Esc","收起"};
-  String[] actions={"enter","back","left","right","up","down","tab","esc","hide"};
-  for(int i=0;i<names.length;i++){
-   String action=actions[i];
-   android.widget.Button key=new android.widget.Button(ui);key.setText(names[i]);ui.style(key,false);
-   key.setPadding(0,0,0,0);key.setMinWidth(0);key.setMinimumWidth(0);
-   android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(ui.dp(56),ui.dp(44));
-   lp.setMargins(0,ui.dp(8),ui.dp(4),0);keys.addView(key,lp);
-   key.setOnClickListener(v->{
-    if(action.equals("hide"))keyboard.dismiss();
-    else if(draft.length()>0)draft.setError("请先发送或清空草稿");
-    else sendKey("key",action);
-   });
-  }
-  keyboard.setContentView(panel);
+  Button toggle=new Button(ui);toggle.setText("功能键");toggle.setTextSize(12);
+  toggle.setPadding(0,0,0,0);line.addView(toggle,new LinearLayout.LayoutParams(ui.dp(66),ui.dp(48)));
+  LinearLayout letters=new LinearLayout(ui),extra=new LinearLayout(ui);
+  for(LinearLayout page:new LinearLayout[]{letters,extra}){page.setOrientation(1);panel.addView(page);}
+  keyRow(letters,"1 2 3 4 5 6 7 8 9 0 ⌫:back");
+  keyRow(letters,"Q W E R T Y U I O P");
+  keyRow(letters,"A S D F G H J K L ↵:enter");
+  keyRow(letters,"Z X C V B N M ,:Comma .:Dot /:Slash");
+  keyRow(extra,"Esc:esc F1 F2 F3 F4 F5 F6");
+  keyRow(extra,"F7 F8 F9 F10 F11 F12 Del");
+  keyRow(extra,"Caps Ins Home End PgUp PgDn Tab:tab");
+  keyRow(extra,"`:Tick -:Minus =:Equal [:Open ]:Close ;:Semi ':Quote \\:Pipe");
+  extra.setVisibility(8);
+  toggle.setOnClickListener(v->{
+   boolean fn=extra.getVisibility()!=0;
+   extra.setVisibility(fn?0:8);letters.setVisibility(fn?8:0);toggle.setText(fn?"字母":"功能键");
+  });
+  keyRow(panel,"Ctrl Shift Alt Win 空格:Space ←:left ↑:up ↓:down →:right 收起");
+  panel.setFocusableInTouchMode(true);panel.requestFocus();
+  keyboard.setOnDismissListener(d->clearModifiers());
+  ScrollView body=new ScrollView(ui);body.addView(panel);keyboard.setContentView(body);
   android.view.Window win=keyboard.getWindow();
   win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
   win.setGravity(android.view.Gravity.BOTTOM);
   win.setDimAmount(.08f);
-  win.setSoftInputMode(0x15);
-  keyboard.show();win.setLayout(-1,-2);draft.requestFocus();
+  win.setSoftInputMode(0x12);
+  keyboard.show();win.setLayout(-1,-2);
  }
  final String[] modes={"auto","quality","smooth"};
  final String[] labels={"自动匹配","画质优先","流畅优先"};
@@ -192,6 +232,35 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
  VideoTrack track;
  boolean offered, closed, authorized;
  int screenWidth,screenHeight;
+ RtpSender phoneSender;
+ int captureWidth,captureHeight;
+ void phoneVideo(String message){
+  try{
+   String[] parts=message.split(":");
+   if(parts.length!=4)return;
+   int fps=Integer.parseInt(parts[1]),edge=Integer.parseInt(parts[2]),mbps=Integer.parseInt(parts[3]);
+   if(fps<0||fps>60||edge<0||edge>3840||mbps<0||mbps>50)return;
+   if(fps==0)fps=30;
+   if(edge==0)edge=2400;
+   if(fps<15||edge<640)return;
+   int limit=Math.min(settings.getInt("maxVideoKbps"),mbps==0?5000:mbps*1000)*1000;
+   RtpParameters params=phoneSender.getParameters();
+   for(RtpParameters.Encoding enc:params.encodings){
+    enc.maxFramerate=fps;
+    enc.maxBitrateBps=limit;
+   }
+   if(!phoneSender.setParameters(params))throw new IllegalStateException();
+   pc.setBitrate(Math.min(300000,limit),Math.min(limit,4000000),limit);
+   double scale=Math.min(1,edge/(double)Math.max(screenWidth,screenHeight));
+   int w=(int)(screenWidth*scale)/2*2,h=(int)(screenHeight*scale)/2*2;
+   if(w!=captureWidth||h!=captureHeight){
+    capture.changeCaptureFormat(w,h,fps);
+    captureWidth=w;captureHeight=h;
+   }
+   source.adaptOutputFormat(w,h,fps);
+   ui.state.setText("正在共享 · "+w+" × "+h+" · "+fps+" FPS · 上限 "+(limit/1000000f)+" Mbps");
+  }catch(Exception ex){ui.state.setText("未能应用全部投屏参数，请重新连接");}
+ }
  DataChannel control;
  android.app.AlertDialog permission;
  final List<IceCandidate> waiting=new ArrayList<>();
@@ -336,10 +405,12 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
    service.getSystemService(WindowManager.class).getDefaultDisplay().getRealMetrics(m);
    screenWidth=m.widthPixels;screenHeight=m.heightPixels;
    double k=Math.min(1,2400.0/Math.max(m.widthPixels,m.heightPixels));
-   capture.startCapture((int)(m.widthPixels*k)/2*2,(int)(m.heightPixels*k)/2*2,30);
+   captureWidth=(int)(m.widthPixels*k)/2*2;captureHeight=(int)(m.heightPixels*k)/2*2;
+   capture.startCapture(captureWidth,captureHeight,30);
    source.adaptOutputFormat((int)(m.widthPixels*k)/2*2,(int)(m.heightPixels*k)/2*2,30);
    track=factory.createVideoTrack("screen",source);
    RtpSender sender=pc.addTrack(track,Collections.singletonList("smartcast"));
+   phoneSender=sender;
    RtpParameters params=sender.getParameters();
    params.degradationPreference=RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION;
    int limit=Math.min(5000,settings.getInt("maxVideoKbps"))*1000;
@@ -352,7 +423,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
    pc.setBitrate(300000,Math.min(limit,4000000),limit);
    }
    DataChannel.Init options=new DataChannel.Init();
-   if(!desktop)options.maxRetransmitTimeMs=180;
+
    control=pc.createDataChannel("smartcast-control",options);
    control.registerObserver(new DataChannel.Observer(){
     public void onBufferedAmountChange(long previous){}
@@ -374,6 +445,9 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
      if(message.binary||message.data.remaining()>512)return;
      String text=java.nio.charset.StandardCharsets.UTF_8.decode(message.data).toString();
      main.post(()->{
+      if(!closed&&!desktop&&authorized&&text.startsWith("phone-video:")){phoneVideo(text);return;}
+      if(!closed&&desktop&&text.equals("vk:ready")){vkReady=true;return;}
+      if(!closed&&desktop&&text.equals("vk:error")&&draft!=null){draft.setError("电脑未接收按键");return;}
       if(!closed&&desktop&&pointer.receive(text))return;
       if(!closed&&desktop&&text.equals("mode:"+modes[selection])){
        quality.setText(labels[selection]);quality.setEnabled(true);return;

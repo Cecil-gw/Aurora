@@ -28,6 +28,23 @@ class VideoLabel(QLabel):
     def mousePressEvent(self, event):
         point = self.normalized(event.position())
         self.press = None
+        win = self.window()
+        if event.button() == Qt.LeftButton and not win.isFullScreen():
+            if event.modifiers() & Qt.AltModifier:
+                win.windowHandle().startSystemMove()
+                return
+            x, y = event.position().x(), event.position().y()
+            edges = Qt.Edge(0)
+            if x < 6:
+                edges |= Qt.LeftEdge
+            if x >= self.width()-6:
+                edges |= Qt.RightEdge
+            if y < 6:
+                edges |= Qt.TopEdge
+            if y >= self.height()-6:
+                edges |= Qt.BottomEdge
+            if edges and win.windowHandle().startSystemResize(edges):
+                return
         if not point:
             return
         if event.button() == Qt.LeftButton:
@@ -73,18 +90,18 @@ class RemoteWindow(QWidget):
         self.resize(min(520, area.width()), min(800, int(area.height() * .85)))
         share = getattr(receiver,"share",False) is True
         self.receiver = receiver
-        if share:
-            self.preferences = QSettings("Aurora", "RemoteVideo")
-            self.fields = (
-                ("fps", "目标帧率", (15, 24, 30, 45, 60), " FPS"),
-                ("edge", "画面长边上限", (960, 1280, 1600, 1920, 2560, 3840), " px"),
-                ("mbps", "码率上限", (1, 2, 4, 6, 8, 12, 16, 24, 32, 50), " Mbps"),
-            )
-            receiver.video_options = tuple(
-                next((n for n in choices if str(n) == str(self.preferences.value(key, 0))), 0)
-                for key, _, choices, _ in self.fields)
-            if receiver.desktop:
-                receiver.desktop.policy.options = receiver.video_options
+        self.share = share
+        self.preferences = QSettings("Aurora", "RemoteVideo" if share else "PhoneVideo")
+        self.fields = (
+            ("fps", "目标帧率", (15, 24, 30, 45, 60), " FPS"),
+            ("edge", "画面长边上限", (960, 1280, 1600, 1920, 2560, 3840), " px"),
+            ("mbps", "码率上限", (1, 2, 4, 6, 8, 12, 16, 24, 32, 50), " Mbps"),
+        )
+        receiver.video_options = tuple(
+            next((n for n in choices if str(n) == str(self.preferences.value(key, 0))), 0)
+            for key, _, choices, _ in self.fields)
+        if share and receiver.desktop:
+            receiver.desktop.policy.options = receiver.video_options
         self.last_frame = None
         self.was_maximized = False
         self.controls = (False, False)
@@ -118,9 +135,19 @@ class RemoteWindow(QWidget):
         column.addWidget(self.keep, 0, Qt.AlignCenter)
         column.addWidget(self.allow, 0, Qt.AlignCenter)
         if share:
-            options = QPushButton(tr("投屏参数"))
-            options.clicked.connect(self.edit_video)
-            column.addWidget(options, 0, Qt.AlignCenter)
+            self.network = QLabel(alignment=Qt.AlignCenter)
+            self.network.setStyleSheet("font-size:14px; padding:8px;")
+            self.network.setWordWrap(True)
+            column.addWidget(self.network)
+        else:
+            hint = QLabel(tr("投屏后按 Ctrl+P 调参数，F11 全屏，Alt+拖动移动窗口，Alt+F4 断开"))
+            hint.setWordWrap(True)
+            hint.setAlignment(Qt.AlignCenter)
+            column.addWidget(hint)
+        options = QPushButton(tr("投屏参数"))
+        options.clicked.connect(self.edit_video)
+        column.addWidget(options, 0, Qt.AlignCenter)
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=self.edit_video)
         column.addStretch()
         apk = QPushButton(tr("打开 APK 所在文件夹"))
         apk.setObjectName("GhostButton")
@@ -132,7 +159,7 @@ class RemoteWindow(QWidget):
         self.video.setStyleSheet("background:#101514")
         self.video.control.connect(receiver.send_control)
         self.video.double_clicked.connect(self.toggle_fullscreen)
-        self.video.setToolTip(tr("左键点击或拖动，滚轮滑动，右键返回，F11 全屏"))
+        waiting.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.stack.addWidget(self.video)
         self.bar = QWidget()
         row = QHBoxLayout(self.bar)
@@ -182,6 +209,8 @@ class RemoteWindow(QWidget):
             combos.append(combo)
             form.addRow(tr(label), combo)
         note = QLabel(tr("自动项跟随手机画质模式。手动设置仍受网络、编码能力和服务器限速影响。画面保持原比例。"))
+        if not self.share:
+            note.setText(tr("需要 Sìglow 0.17 或更新版本。自动使用 30 FPS、长边最多 2400 px、码率最多 5 Mbps。实际值受设备和服务器限制。"))
         note.setWordWrap(True)
         note.setMinimumWidth(320)
         form.addRow(note)
@@ -198,9 +227,10 @@ class RemoteWindow(QWidget):
             for field, value in zip(self.fields, values):
                 self.preferences.setValue(field[0], value)
             self.receiver.video_options = values
-            desktop = self.receiver.desktop
-            if desktop:
-                desktop.policy.options = values
+            if not self.share:
+                self.receiver.send_video_options()
+            elif self.receiver.desktop:
+                self.receiver.desktop.policy.options = values
         dialog.deleteLater()
 
     def approve(self):
@@ -219,7 +249,7 @@ class RemoteWindow(QWidget):
 
     def leave_fullscreen(self):
         if self.isFullScreen():
-            self.bar.show()
+            self.bar.setVisible(self.share or self.receiver.frame is None)
             if self.was_maximized:
                 self.showMaximized()
             else:
@@ -244,6 +274,11 @@ class RemoteWindow(QWidget):
             encoder = getattr(desktop, "encoder", None)
             if encoder:
                 text += f" · 目标 {encoder.target_bitrate/1e6:.1f} Mbps"
+            network = getattr(self.receiver, "network", "")
+            codec = getattr(encoder, "codec", None)
+            if network and codec:
+                network += f"\n{codec.name}   ·   {codec.width} × {codec.height}   ·   编码 {encoder.encode_ms:.1f} ms"
+            self.network.setText(network if isinstance(network, str) else "")
             self.info.setText(text)
         self.switch.setVisible(bool(desktop and getattr(self.receiver,"share",False) is True and len(desktop.screens)>1))
         frame = self.receiver.frame
@@ -264,14 +299,15 @@ class RemoteWindow(QWidget):
             self.allow.setVisible(bool(self.receiver.check))
             self.status.setText(self.receiver.status)
             if self.last_frame is not None:
+                self.set_picture_mode(False)
                 self.last_frame = None
                 self.video.clear()
                 self.info.setText(tr("远程接收"))
             return
         if self.last_frame is None:
             self.stack.setCurrentWidget(self.video)
-            self.navigation.show()
-            self.fullscreen.show()
+            if not self.share:
+                self.set_picture_mode(True, frame)
         ratio = self.video.devicePixelRatioF()
         size = self.video.size() * ratio
         if frame is self.last_frame and self.last_size == size:
@@ -281,6 +317,28 @@ class RemoteWindow(QWidget):
         image = frame.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         image.setDevicePixelRatio(ratio)
         self.video.setPixmap(QPixmap.fromImage(image))
+
+    def set_picture_mode(self, enabled, frame=None):
+        visible = self.isVisible()
+        maximized = self.isMaximized()
+        if enabled:
+            self.wait_geometry = self.normalGeometry() if maximized else self.geometry()
+        self.bar.setVisible(not enabled)
+        self.setWindowFlag(Qt.FramelessWindowHint, False)
+        if enabled and not maximized:
+            area = self.screen().availableGeometry()
+            size = frame.size().scaled(area.size() * .82, Qt.KeepAspectRatio)
+            self.setMinimumSize(160, 120)
+            self.resize(size)
+            self.move(area.center() - self.rect().center())
+        elif not enabled:
+            self.setMinimumSize(360, 360)
+            self.setGeometry(self.wait_geometry)
+        if visible:
+            if maximized:
+                self.showMaximized()
+            else:
+                self.showNormal()
 
     def closeEvent(self, event):
         self.timer.stop()

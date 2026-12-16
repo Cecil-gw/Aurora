@@ -22,3 +22,19 @@ def test_unicode_and_arrows(monkeypatch):
         assert not kb.send(json.dumps(dict(action="text",value=value)))
     assert not kb.send(json.dumps(dict(action="key",value="unknown")))
     assert len(result)==10
+
+
+def test_shortcut_order(monkeypatch):
+    api = Mock()
+    keys = []
+    def capture(n, items, size):
+        for item in items:
+            k = kb.Keyboard.from_buffer(item.events)
+            keys.append((k.vk,k.flags))
+        return n
+    api.user32.SendInput = capture
+    monkeypatch.setattr(kb.c, "windll", api, raising=False)
+    assert kb.send(json.dumps(dict(action="key",value="S",mods=["Ctrl","Shift"])))
+    assert keys == [(17,0),(16,0),(83,0),(83,2),(16,2),(17,2)]
+    for mods in [["Ctrl","Ctrl"],["unknown"],[[]],"Win"]:
+        assert not kb.send(json.dumps(dict(action="key",value="F12",mods=mods)))

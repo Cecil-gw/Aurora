@@ -11,6 +11,17 @@ from aiortc.sdp import candidate_from_sdp
 from utils.system_utils import resource_path
 
 
+def route_name(sender):
+    ice = getattr(sender.transport.transport, "_connection", None)
+    pair = getattr(ice, "_nominated", {}).get(1)
+    if not pair:
+        return "路径待确认"
+    kinds = {pair.local_candidate.type, pair.remote_candidate.type}
+    if "relay" in kinds:
+        return "TURN 中继"
+    return "P2P 直连" if kinds <= {"host", "srflx"} else "路径待确认"
+
+
 class RemoteReceiver:
     def __init__(self, token, endpoint=None, *, share=False, remember=False, viewer_pairing=False):
         self.standby = False
@@ -70,6 +81,14 @@ class RemoteReceiver:
         if self.check and self.loop and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.confirm.set)
 
+    def send_video_options(self):
+        def apply():
+            channel = self.channel
+            if not self.share and channel and channel.readyState == "open":
+                channel.send("phone-video:" + ":".join(map(str, self.video_options)))
+        if self.loop and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(apply)
+
     def send_control(self, payload):
         if self.stopped.is_set() or self.frame is None:
             return
@@ -114,6 +133,8 @@ class RemoteReceiver:
         self.task = asyncio.current_task()
         self.loop = asyncio.get_running_loop()
         self.confirm = asyncio.Event()
+        self.network = ""
+        self.stats_task = None
         self.pc = self.video_task = self.approval_task = None
         try:
             if self.stopped.is_set():
@@ -151,6 +172,9 @@ class RemoteReceiver:
             self.qr = self.check = ""
             if self.approval_task:
                 self.approval_task.cancel()
+            if self.stats_task:
+                self.stats_task.cancel()
+                self.network = ""
             if self.video_task:
                 self.video_task.cancel()
             if self.desktop:
@@ -227,11 +251,16 @@ class RemoteReceiver:
                             if message == "pointer-v2":
                                 self.desktop.cursor_channel = channel
                                 channel.send("pointer-v2")
+                                channel.send("vk:ready")
                             elif isinstance(message,str) and message.startswith("mode:"):
                                 if len(message)<=32:
                                     ack = self.desktop.policy.select(message)
                                     if ack:
                                         channel.send(ack)
+                            elif isinstance(message, str) and message.startswith("vk:"):
+                                from .remote_keyboard import send
+                                if not (len(message)<=512 and self.desktop.start_time is not None and send(message[3:])):
+                                    channel.send("vk:error")
                             elif isinstance(message, str) and message.startswith("kbd:"):
                                 from .remote_keyboard import send
                                 ok = (len(message)<=2048 and self.desktop.start_time is not None
@@ -241,6 +270,7 @@ class RemoteReceiver:
                                 self.desktop.pointer(message)
                         elif message == "media-volume-v1":
                             self.volume_supported = True
+                            self.send_video_options()
 
                     @channel.on("close")
                     def disconnected():
@@ -307,6 +337,7 @@ class RemoteReceiver:
                     self.desktop.video_limit = video_limit
                     self.desktop.policy.options = self.video_options
                     sender = self.pc.addTrack(self.desktop)
+                    self.stats_task = asyncio.create_task(self.monitor(sender))
 
                 elif "a=recvonly" in data["sdp"].splitlines():
                     self.status = "请关闭此窗口，电脑选择「电脑 → 手机」，平板点「接收电脑画面」。"
@@ -324,6 +355,29 @@ class RemoteReceiver:
                 candidate.sdpMid = data.get("sdpMid")
                 candidate.sdpMLineIndex = data.get("sdpMLineIndex")
                 await self.pc.addIceCandidate(candidate)
+
+    async def monitor(self, sender):
+        previous = None
+        loop = asyncio.get_running_loop()
+        while True:
+            await asyncio.sleep(1)
+            try:
+                stats = (await sender.getStats()).values()
+                now = loop.time()
+                tx = next((s for s in stats if s.type == "outbound-rtp"), None)
+                rx = next((s for s in stats if s.type == "remote-inbound-rtp"), None)
+                if tx is None:
+                    continue
+                rate = "—"
+                if previous and tx.bytesSent >= previous[1]:
+                    rate = f"{(tx.bytesSent-previous[1])*8/(now-previous[0])/1e6:.2f} Mbps"
+                previous = now, tx.bytesSent
+                rtt = f"{rx.roundTripTime*1000:.0f} ms" if rx and rx.roundTripTime is not None else "—"
+                loss = f"{rx.fractionLost*100:.1f}%" if rx else "—"
+                self.network = (f"{route_name(sender)}   ·   视频发送 {rate}\n"
+                                f"往返延迟 {rtt}   ·   丢包 {loss}")
+            except (AttributeError, TypeError, ValueError, RuntimeError):
+                self.network = "暂时无法读取网络统计"
 
     async def video(self, track, ws):
         try:

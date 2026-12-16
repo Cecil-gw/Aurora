@@ -238,3 +238,18 @@ class RemoteTest(unittest.IsolatedAsyncioTestCase):
             with patch("core.pairing_store.trusted",return_value=trusted), patch.object(receiver,"session",attempt), patch("asyncio.sleep",new_callable=AsyncMock):
                 await receiver.run()
             self.assertEqual(len(attempts),expected)
+
+
+def test_video_route():
+    from core.remote_receiver import route_name
+    from unittest.mock import Mock
+    sender = Mock()
+    pair = Mock()
+    sender.transport.transport._connection._nominated = {1:pair}
+    pair.local_candidate.type = "srflx"
+    pair.remote_candidate.type = "host"
+    assert route_name(sender) == "P2P 直连"
+    pair.remote_candidate.type = "relay"
+    assert route_name(sender) == "TURN 中继"
+    sender.transport.transport._connection._nominated = {}
+    assert route_name(sender) == "路径待确认"
