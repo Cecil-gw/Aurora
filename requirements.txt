@@ -9,3 +9,5 @@ aiohttp>=3.11,<4
 dxcam==0.3.0; sys_platform == "win32"
 opencv-python>=4.8; sys_platform == "win32"
 qrcode>=8,<9
+
+PyAudioWPatch>=0.2.12.7; sys_platform == "win32"

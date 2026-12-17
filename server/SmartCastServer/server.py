@@ -36,7 +36,7 @@ def valid_signal(role, data, phase):
                 and isinstance(candidate, str) and len(candidate) <= 2048
                 and candidate.startswith("candidate:") and candidate.isprintable()
                 and (mid is None or isinstance(mid, str) and len(mid) <= 32)
-                and (index is None or type(index) is int and index in (0, 1))
+                and (index is None or type(index) is int and index in (0, 1, 2))
                 and (mid is not None or index is not None))
     if kind != phase or (role, kind) not in (("phone", "offer"), ("desktop", "answer")):
         return False
@@ -45,9 +45,10 @@ def valid_signal(role, data, phase):
         return False
     media = [line for line in sdp.splitlines() if line.startswith("m=")]
     video = [line for line in media if line.startswith("m=video ")]
+    audio = [line for line in media if line.startswith("m=audio ")]
     control = [line for line in media if line.startswith("m=application ")
                and line.endswith(" UDP/DTLS/SCTP webrtc-datachannel")]
-    return (len(video) == 1 and len(control) <= 1 and len(media) == 1 + len(control)
+    return (len(video) == 1 and len(control) <= 1 and len(audio) <= 1 and all("UDP/TLS/RTP/SAVPF" in line for line in audio) and len(media) == 1 + len(control) + len(audio)
             and "UDP/TLS/RTP/SAVPF" in video[0] and "a=fingerprint:sha-256 " in sdp)
 
 

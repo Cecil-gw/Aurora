@@ -50,3 +50,5 @@ _token.txt
 /release/SmartCastServer.tar.gz
 /release/repair-debian.sh
 /server/SmartCastServer/private/
+
+/private-backup/

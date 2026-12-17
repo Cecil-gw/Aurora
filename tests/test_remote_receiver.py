@@ -126,6 +126,51 @@ class RemoteTest(unittest.IsolatedAsyncioTestCase):
             await phone.close()
             await self.wait_for(lambda:desktop.loop.is_closed())
 
+    async def test_desktop_audio(self):
+        desktop = RemoteReceiver("test", self.config, share=True)
+        phone = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        phone.addTransceiver("audio",direction="recvonly")
+        phone.addTransceiver("video",direction="recvonly")
+        channel = phone.createDataChannel("smartcast-control",maxPacketLifeTime=500)
+        inputs = []
+        channel.on("message", inputs.append)
+        try:
+            with patch("server.SmartCastServer.server.ice",return_value=[]), patch("core.desktop_video.DesktopVideo") as video:
+                video.return_value = VideoStreamTrack()
+                from unittest.mock import Mock,AsyncMock
+                video.return_value.policy=Mock()
+                video.return_value.pointer=Mock()
+                video.return_value.release_button=Mock()
+                video.return_value.release=AsyncMock()
+                desktop.start()
+                await self.wait_for(lambda: "投屏码" in desktop.status)
+                code = desktop.status.splitlines()[2]
+                async with aiohttp.ClientSession() as client:
+                    async with client.ws_connect(desktop.url.replace("desktop","phone"),
+                         headers={"X-Pair-Code":code},ssl=aiohttp.Fingerprint(self.pin)) as ws:
+                        pending = await ws.receive_json(timeout=3)
+                        await self.wait_for(lambda:desktop.check)
+                        self.assertEqual(pending["check"],desktop.check)
+                        desktop.approve()
+                        self.assertEqual((await ws.receive_json(timeout=3))["type"],"ready")
+                        await phone.setLocalDescription(await phone.createOffer())
+                        await ws.send_json(dict(type="offer",sdp=phone.localDescription.sdp))
+                        await phone.setRemoteDescription(RTCSessionDescription(**await ws.receive_json(timeout=5)))
+                        track = next(r.track for r in phone.getReceivers() if r.track.kind=="video")
+                        frame = await asyncio.wait_for(track.recv(),5)
+                        self.assertEqual(frame.width,640)
+                        audio = next(r.track for r in phone.getReceivers() if r.track.kind=="audio")
+                        sound = await asyncio.wait_for(audio.recv(),5)
+                        self.assertEqual(sound.sample_rate,48000)
+                        await self.wait_for(lambda: channel.readyState=="open")
+                        channel.send("pointer-test")
+                        await self.wait_for(lambda: video.return_value.pointer.called)
+                        self.assertIsNone(desktop.frame)
+        finally:
+            desktop.stop()
+            await phone.close()
+            await self.wait_for(lambda:desktop.loop.is_closed())
+
     async def test_wrong_direction(self):
         desktop = RemoteReceiver("test", self.config, share=True)
         phone = RTCPeerConnection(RTCConfiguration(iceServers=[]))

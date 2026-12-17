@@ -32,6 +32,7 @@ class RemoteReceiver:
         self.video_options = (0, 0, 0)
         self.share = share
         self.desktop = None
+        self.audio = None
         from .remote_config import current
         config = endpoint or current()
         self.qr = ""
@@ -56,6 +57,8 @@ class RemoteReceiver:
         asyncio.set_event_loop(loop)
         try:
             loop.run_until_complete(self.run())
+        except asyncio.CancelledError:
+            pass
         finally:
             pending = asyncio.all_tasks(loop)
             for task in pending:
@@ -177,6 +180,9 @@ class RemoteReceiver:
                 self.network = ""
             if self.video_task:
                 self.video_task.cancel()
+            if self.audio:
+                self.audio.stop()
+                self.audio = None
             if self.desktop:
                 self.desktop.stop()
             try:
@@ -329,7 +335,7 @@ class RemoteReceiver:
                 if self.share:
                     from .desktop_video import DesktopVideo
                     trans = self.pc.getTransceivers()
-                    if (len(trans)!=1 or trans[0].kind!="video" or
+                    if (len([t for t in trans if t.kind=="video"])!=1 or any(t.kind not in ("video","audio") for t in trans) or
                             "a=recvonly" not in data["sdp"].splitlines()):
                         self.status = "请在Sìglow选择「接收电脑画面」后重新配对。"
                         return False
@@ -338,6 +344,13 @@ class RemoteReceiver:
                     self.desktop.policy.options = self.video_options
                     sender = self.pc.addTrack(self.desktop)
                     self.stats_task = asyncio.create_task(self.monitor(sender))
+                    if any(t.kind=="audio" for t in trans):
+                        try:
+                            from .desktop_audio import DesktopAudio
+                            self.audio = DesktopAudio()
+                            self.pc.addTrack(self.audio)
+                        except Exception:
+                            self.status += "（电脑声音采集不可用）"
 
                 elif "a=recvonly" in data["sdp"].splitlines():
                     self.status = "请关闭此窗口，电脑选择「电脑 → 手机」，平板点「接收电脑画面」。"
@@ -345,7 +358,7 @@ class RemoteReceiver:
                 await self.pc.setLocalDescription(await self.pc.createAnswer())
                 if self.share:
                     # aiortc 1.x creates its encoder lazily. Only replace the H264 path.
-                    codecs = getattr(trans[0], "_codecs", [])
+                    codecs = getattr(next(t for t in trans if t.kind=="video"), "_codecs", [])
                     if codecs and codecs[0].mimeType.lower()=="video/h264" and hasattr(sender, "_RTCRtpSender__encoder"):
                         from .desktop_video import DesktopEncoder
                         sender._RTCRtpSender__encoder = self.desktop.encoder = DesktopEncoder(video_limit)

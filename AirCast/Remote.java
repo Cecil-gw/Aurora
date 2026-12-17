@@ -211,6 +211,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
  public void onTrack(RtpTransceiver transceiver){
   if(!desktop)return;
   MediaStreamTrack media=transceiver.getReceiver().track();
+  if(media instanceof AudioTrack){media.setEnabled(true);return;}
   main.post(()->{
    if(!closed&&media instanceof VideoTrack&&incoming==null){
     incoming=(VideoTrack)media;
@@ -391,6 +392,8 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
    pc=factory.createPeerConnection(config,this);
    if(desktop){
     showDesktop();
+    pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO,
+     new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY));
     pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
      new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY));
    }else{
