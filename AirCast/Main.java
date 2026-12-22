@@ -127,7 +127,7 @@ public class Main extends Activity {
   box.addView(qr);
   qr.setOnLongClickListener(v->{startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),10);return true;});
   qr.setText("扫描电脑二维码");
-  explain(box,"二维码在相册里？长按上面的按钮选图。配对过的电脑可用顶部「连接我的电脑」重连，电脑需要保持等待连接。");
+  explain(box,"二维码在相册里？长按上面的按钮选图。配对过的电脑可点顶部「连接我的电脑」选择连接方式；远程连接时电脑需要保持等待连接。");
   Button manualToggle=new Button(this);manualToggle.setText("手动输入投屏码  ▾");style(manualToggle,false);box.addView(manualToggle);
   LinearLayout manual=new LinearLayout(this);manual.setOrientation(1);manual.setVisibility(8);box.addView(manual);
   manualToggle.setOnClickListener(v->{
@@ -214,7 +214,17 @@ public class Main extends Activity {
  void resumeLast(){
   if(Cast.active||Remote.current!=null){state.setText("当前已有连接，请先断开");return;}
   SharedPreferences prefs=getSharedPreferences("LastConnection",0);
-  String mode=prefs.getString("mode","");
+  String last=prefs.getString("mode","");
+  String[] modes={"USB 直连 · 电脑桌面投屏","远程连接 · 电脑桌面投屏","远程连接 · 手机窗口投屏","局域网 · 手机窗口投屏"};
+  int previous=last.equals("usb-desktop")?0:last.equals("remote-phone")?2:last.equals("local-phone")?3:1;
+  if(!last.isEmpty())modes[previous]+="（上次使用）";
+  new AlertDialog.Builder(this).setTitle("选择连接方式")
+   .setItems(modes,(dialog,which)->resumeMode(new String[]{"usb-desktop","remote-desktop","remote-phone","local-phone"}[which]))
+   .setNegativeButton("取消",null).show();
+ }
+ void resumeMode(String mode){
+  if(Cast.active||Remote.current!=null){state.setText("当前已有连接，请先断开");return;}
+  SharedPreferences prefs=getSharedPreferences("LastConnection",0);
   if(mode.equals("usb-desktop")){
    int port=prefs.getInt("usb-port",0);String token=prefs.getString("usb-token","");
    if(port>0&&!token.isEmpty()){
