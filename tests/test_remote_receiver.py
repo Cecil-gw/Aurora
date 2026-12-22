@@ -298,3 +298,24 @@ def test_video_route():
     assert route_name(sender) == "TURN 中继"
     sender.transport.transport._connection._nominated = {}
     assert route_name(sender) == "路径待确认"
+
+
+def test_remembered_wait_recovers_after_cleanup_timeout():
+    from unittest.mock import AsyncMock, patch
+    async def run():
+        receiver = RemoteReceiver("test", {"host":"127.0.0.1","sha256":"ab"*32}, share=True,viewer_pairing=True)
+        calls = 0
+        async def session():
+            nonlocal calls
+            calls += 1
+            receiver.standby = receiver.paired = False
+            if calls == 1:
+                receiver.retry_after = 3
+            else:
+                receiver.stopped.set()
+        receiver.session = session
+        with patch("core.pairing_store.trusted", return_value=b"x"*32), patch("core.remote_receiver.asyncio.sleep", new_callable=AsyncMock) as sleep:
+            await receiver.run()
+            sleep.assert_awaited_once_with(3)
+        assert calls == 2
+    asyncio.run(run())

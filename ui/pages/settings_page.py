@@ -54,7 +54,7 @@ class SettingsPage(QWidget):
         title_column.setSpacing(2)
         title = QLabel(tr("设置"))
         title.setObjectName("PageTitle")
-        subtitle = QLabel(tr("管理 ADB、scrcpy、默认投屏参数与设备扫描行为"))
+        subtitle = QLabel(tr("管理远程服务器、ADB、scrcpy 与默认投屏参数"))
         subtitle.setObjectName("PageSubtitle")
         subtitle.setWordWrap(True)
         title_column.addWidget(title)
@@ -70,6 +70,7 @@ class SettingsPage(QWidget):
         root.addLayout(header)
 
         scroll = QScrollArea()
+        self.scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -82,6 +83,9 @@ class SettingsPage(QWidget):
         self.content = content
         content_layout = QVBoxLayout(content)
         content_layout.addWidget(self._build_language_section())
+        from ui.remote_server_settings import RemoteServerSettings
+        self.remote_server = RemoteServerSettings()
+        content_layout.addWidget(self.remote_server)
         content_layout.addWidget(self._build_adb_section())
         content_layout.addWidget(self._build_scrcpy_section())
         content_layout.addWidget(self._build_parameters_section())

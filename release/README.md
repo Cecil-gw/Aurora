@@ -1,7 +1,10 @@
-# Aurora 公开版
+# 本地发行资源
 
-[下载 Aurora 和 Sìglow](https://github.com/Cecil-gw/Aurora/releases/latest) · [使用说明](../README.md) · [更新日志](../CHANGELOG.md)
+当前版本为 Aurora 1.6.0 / Sìglow 0.28。
 
-Windows 10/11 用户下载 AuroraSetup.exe，Android 8.0 及以上安装 Siglow-0.20.apk。安装包不预置私人配置。校验值在 SHA256SUMS.txt。
+- public 目录用于公开分发，包含 Windows 安装包、便携包、手机 APK 和服务端音频兼容更新包。
+- personal 目录用于本机使用，包含可直接运行的程序、当前设置和私人配置备份。请勿分享此目录。
 
-想自己搭远程投屏服务，可以照着[服务器说明](../server/SmartCastServer/README.md)操作。只用 USB 或局域网投屏可以跳过。
+两份目录都已排除 Git 跟踪。当前整理仅在本地完成，尚未上传 GitHub。
+
+USB 电脑桌面投屏：数据线连接并授权 USB 调试，在设备管理卡片点「电脑 → 手机（USB）」，手机安装 Sìglow 0.28 并确认接收。详见 USB桌面使用说明.txt。

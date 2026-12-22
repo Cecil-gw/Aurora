@@ -333,6 +333,8 @@ class MainWindow(QMainWindow):
         self.overview_page.settings_for_device_requested.connect(self.save_device_defaults)
         self.overview_page.serial_copied.connect(self.copy_serial)
         self.device_page.start_requested.connect(self.start_cast)
+        self.device_page.usb_desktop_requested.connect(self.start_usb_desktop)
+        self.overview_page.usb_desktop_requested.connect(self.start_usb_desktop)
         self.device_page.stop_requested.connect(self.stop_cast)
         self.device_page.details_requested.connect(self.show_details)
         self.device_page.settings_requested.connect(self.save_device_defaults)
@@ -961,6 +963,24 @@ class MainWindow(QMainWindow):
         self.toast.show_message(f"{result.serial}：{result.message}", tone)
         self.status_bar.set_message(f"{result.serial}：{result.message}", tone)
 
+    def start_usb_desktop(self, serial):
+        if self.remote_window is not None:
+            QMessageBox.information(self, tr("USB 桌面"), tr("请先关闭当前桌面共享窗口，再连接 USB。"))
+            self.remote_window.raise_()
+            return
+        device = self.current_devices.get(serial)
+        if not device or device.state != "device" or device.connection_type != CONNECTION_USB:
+            QMessageBox.warning(self, tr("USB 桌面"), tr("请连接数据线，并在手机允许 USB 调试。"))
+            return
+        from core.usb_desktop import UsbDesktop
+        from ui.remote_window import RemoteWindow
+        receiver = UsbDesktop(serial)
+        self.remote_window = RemoteWindow(receiver, self.device_page.open_apk_folder)
+        self.remote_window.setWindowTitle(tr("USB 桌面 · 电脑 → 手机"))
+        self.remote_window.closed.connect(self._remote_closed)
+        self.remote_window.show()
+        receiver.start()
+
     def start_remote(self, token):
         if self.remote_window is not None:
             if self.remote_window.isMinimized():
@@ -990,6 +1010,7 @@ class MainWindow(QMainWindow):
     def open_network_dialog(self) -> None:
         if self._network_dialog is None:
             self._network_dialog = NetworkConnectDialog(self, list(self.current_devices.values()))
+            self._network_dialog.settings_requested.connect(self.open_remote_settings)
             self._network_dialog.remote_requested.connect(self.start_remote)
             self._network_dialog.aircast_requested.connect(self.device_page.toggle_aircast)
             self._network_dialog.connect_requested.connect(self._connect_network_device)
@@ -1635,7 +1656,9 @@ class MainWindow(QMainWindow):
 
         # 快速连续切换：终止上一段动画并移除旧效果，避免叠加与残影
         if self._content_anim_group is not None:
-            self._content_anim_group.stop()
+            previous = self._content_anim_group
+            previous.stop()
+            previous.deleteLater()
         if self._content_anim_effect is not None:
             self.page_surface.setGraphicsEffect(None)
         self._content_anim_group = None
@@ -1657,11 +1680,15 @@ class MainWindow(QMainWindow):
         group = QParallelAnimationGroup(self)
         group.addAnimation(fade)
         def _cleanup() -> None:
+            if self._content_anim_group is not group:
+                group.deleteLater()
+                return
             if shiboken6.isValid(self.page_surface):
                 self.page_surface.move(0, 0)
                 self.page_surface.setGraphicsEffect(None)
             self._content_anim_group = None
             self._content_anim_effect = None
+            group.deleteLater()
 
         group.finished.connect(_cleanup)
         self._content_anim_group = group
@@ -1688,8 +1715,15 @@ class MainWindow(QMainWindow):
             self.open_settings()
         self._play_content_transition()
 
+    def open_remote_settings(self) -> None:
+        if self._network_dialog is not None:
+            self._network_dialog.reject()
+        self.open_settings()
+        QTimer.singleShot(0, lambda: self.settings_page.scroll.ensureWidgetVisible(self.settings_page.remote_server))
+
     def open_settings(self) -> None:
         self.settings_page.load(self.config.settings)
+        self.settings_page.remote_server.set_remote_active(self.remote_window is not None)
         self.stack.setCurrentWidget(self.settings_page)
         self._play_content_transition()
         self.header.settings_button.setEnabled(False)

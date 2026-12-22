@@ -106,15 +106,7 @@ public class Main extends Activity {
   state=label("先在电脑上选择连接方式，再从下方开始",14,0xff496855,false);
   state.setPadding(dp(8),dp(14),dp(8),0);root.addView(state);
   list=new LinearLayout(this);list.setOrientation(1);
-  resume.setOnClickListener(v->{
-   if(Cast.active){state.setText("请先停止共享");return;}
-   if(Remote.current!=null){state.setText("当前已有连接，请先断开");return;}
-   if(!getPreferences(0).contains("endpoint")){
-    state.setText("第一次连接，请在下方扫描电脑的远程投屏二维码");return;
-   }
-   ++epoch;list.removeAllViews();Remote.cancel();
-   Remote.current=new Remote(this);Remote.current.desktop=true;Remote.current.connect("");
-  });
+  resume.setOnClickListener(v->resumeLast());
   LinearLayout box=panel(root);
   box.addView(label("远程投屏",19,0xff233a30,true));
   explain(box,"在 Aurora 打开「网络连接设备 → 远程投屏」，选好方向，再用手机扫码。");
@@ -219,6 +211,37 @@ public class Main extends Activity {
   addUpdates(root);
   usb();
  }
+ void resumeLast(){
+  if(Cast.active||Remote.current!=null){state.setText("当前已有连接，请先断开");return;}
+  SharedPreferences prefs=getSharedPreferences("LastConnection",0);
+  String mode=prefs.getString("mode","");
+  if(mode.equals("usb-desktop")){
+   int port=prefs.getInt("usb-port",0);String token=prefs.getString("usb-token","");
+   if(port>0&&!token.isEmpty()){
+    startActivity(new Intent(this,UsbDesktop.class).putExtra("port",port).putExtra("token",token));return;
+   }
+   state.setText("请在电脑设备卡片点「电脑桌面投屏」，重新建立 USB 接收");return;
+  }
+  if(mode.equals("local-phone")){
+   if(usb())return;
+   address.setText(prefs.getString("local-host",""));
+   autoLocal=true;localBody.setVisibility(0);scan();return;
+  }
+  if(!getPreferences(0).contains("endpoint")){state.setText("第一次连接，请先扫描电脑投屏二维码");return;}
+  ++epoch;list.removeAllViews();
+  if(mode.equals("remote-phone")){
+   if(Control.enabled==null){
+    state.setText("上次是手机投到电脑，请先开启 Sìglow 无障碍控制");
+    startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));return;
+   }
+   String lastCode=prefs.getString("remote-code","");
+   if(lastCode.isEmpty()){state.setText("请在电脑生成手机投屏码并扫码配对");return;}
+   Remote.begin(this,lastCode);
+  }else{
+   Remote.current=new Remote(this);Remote.current.desktop=true;Remote.current.connect("");
+  }
+ }
+ boolean autoLocal;
  boolean checking;
  void addUpdates(LinearLayout root){
   LinearLayout card=panel(root);
@@ -363,11 +386,14 @@ public class Main extends Activity {
         accessory=null;host=addr;pin=key;
         startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),1);
        });list.addView(btn);
+       if(autoLocal&&addr.equals(getSharedPreferences("LastConnection",0).getString("local-host",""))){
+        autoLocal=false;btn.performClick();
+       }
       });
      }
     }
    }catch(Exception ignored){}
-   runOnUiThread(()->{if(n==epoch&&list.getChildCount()==0)state.setText("未找到电脑。请先在 Aurora 启动本地接收。USB 连接需要手动开启 USB 网络共享；也可输入电脑接收窗口显示的 IPv4 地址。检查防火墙是否允许 TCP 和 UDP 38675。");});
+   runOnUiThread(()->{if(n==epoch&&list.getChildCount()==0){autoLocal=false;state.setText("未找到电脑。请先在 Aurora 启动本地接收。USB 连接需要手动开启 USB 网络共享；也可输入电脑接收窗口显示的 IPv4 地址。检查防火墙是否允许 TCP 和 UDP 38675。");}});
   }).start();
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
@@ -432,7 +458,9 @@ public class Main extends Activity {
    else Remote.cancel();
    return;
   }
-  if(code==RESULT_OK&&data!=null&&(accessory!=null||pin!=null))
+  if(code==RESULT_OK&&data!=null&&(accessory!=null||pin!=null)){
+   getSharedPreferences("LastConnection",0).edit().putString("mode","local-phone").putString("local-host",host==null?"":host).apply();
    startForegroundService(new Intent(this,Cast.class).putExtra("usb",accessory).putExtra("host",host).putExtra("pin",pin).putExtra("data",data));
+  }
  }
 }

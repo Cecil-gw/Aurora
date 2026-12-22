@@ -346,8 +346,10 @@ class DesktopVideo(VideoStreamTrack):
         self.stop()
         try:
             if self.worker:
-                await asyncio.to_thread(self.worker.join)
+                await asyncio.to_thread(self.worker.join, 2)
         finally:
+            if self.worker and self.worker.is_alive():
+                return
             if self.source:
                 self.source.close()
             for camera in self.cameras.values():
@@ -370,7 +372,7 @@ class DesktopVideo(VideoStreamTrack):
             x, y, action = event["x"], event["y"], event["action"]
             if not all(type(v) in (int, float) and 0 <= v <= 1 for v in (x,y)):
                 return
-            if action not in ("click", "right", "up", "down", "press", "move", "lift"):
+            if action not in ("click", "right", "middle", "up", "down", "press", "move", "lift"):
                 return
         except (ValueError, TypeError, KeyError):
             return
@@ -397,5 +399,5 @@ class DesktopVideo(VideoStreamTrack):
         elif action in ("up", "down"):
             self.user.mouse_event(2048, 0, 0, 120 if action=="up" else -120, 0)
         else:
-            for flag in ((2,4) if action=="click" else (8,16)):
+            for flag in ((2,4) if action=="click" else (32,64) if action=="middle" else (8,16)):
                 self.user.mouse_event(flag, 0, 0, 0, 0)

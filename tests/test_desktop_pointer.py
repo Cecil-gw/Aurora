@@ -72,3 +72,9 @@ def test_cursor_updates_only_when_changed():
     video.publish_cursor()
     channel.send.assert_called_with("cursor:1.000000:0.000000")
     assert channel.send.call_count == 2
+
+
+def test_middle_button_press_and_release():
+    video = desktop()
+    send(video, "middle")
+    assert flags(video) == [32, 64]

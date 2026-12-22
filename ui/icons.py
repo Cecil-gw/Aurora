@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 
 _SVG = {
+    "globe": '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 6.5h14M5 17.5h14"/>',
+    "server": '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6M12 10v4"/>',
     "logo": '<rect x="6.5" y="2.5" width="11" height="19" rx="2.4"/><path d="M9.5 18.5h5"/><path d="M3 8.5a5.5 5.5 0 0 1 2-4.3"/><path d="M1 8.5a8 8 0 0 1 2.8-6.1"/>',
     "camera": '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
     "image": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',

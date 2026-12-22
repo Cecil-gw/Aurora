@@ -2,6 +2,8 @@
 import asyncio
 import json
 import threading
+import ctypes
+import logging
 from ipaddress import IPv4Address
 
 import aiohttp
@@ -55,7 +57,10 @@ class RemoteReceiver:
         # Keep the Windows UDP selector local to this WebRTC worker.
         loop = asyncio.SelectorEventLoop()
         asyncio.set_event_loop(loop)
+        keep_awake = False
         try:
+            if self.viewer_pairing:
+                keep_awake = bool(ctypes.windll.kernel32.SetThreadExecutionState(0x80000001))
             loop.run_until_complete(self.run())
         except asyncio.CancelledError:
             pass
@@ -67,6 +72,8 @@ class RemoteReceiver:
             loop.run_until_complete(loop.shutdown_asyncgens())
             loop.run_until_complete(loop.shutdown_default_executor())
             loop.close()
+            if keep_awake:
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
 
     def stop(self):
         self.stopped.set()
@@ -109,6 +116,7 @@ class RemoteReceiver:
         delay = 2
         while not self.stopped.is_set():
             self.retry_after = None
+            self.fatal = False
             self.resume_id = trusted(self.pin.fingerprint) if self.viewer_pairing else None
             self.standby = self.resuming = self.paired = False
             self.viewer = self.channel = self.desktop = None
@@ -143,7 +151,7 @@ class RemoteReceiver:
             if self.stopped.is_set():
                 return
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=10)) as client:
-                async with client.ws_connect(self.url, ssl=self.pin, heartbeat=20,
+                async with client.ws_connect(self.url, ssl=self.pin, heartbeat=20, receive_timeout=65,
                                              headers={"Authorization": "Bearer " + self.token, **({"X-SmartCast-Viewer": self.resume_id.hex()} if self.resume_id else {})}) as ws:
                     if self.remember:
                         from .pairing_store import save
@@ -153,13 +161,18 @@ class RemoteReceiver:
                             self.remember = False
                     self.remember = False
                     if await self.signal(ws) is False:
+                        self.fatal = True
                         return
+                    if self.resume_id:
+                        self.retry_after = 2
                     self.status = "连接已结束或投屏码已过期，请重新生成。"
         except asyncio.CancelledError:
             pass
         except aiohttp.ServerFingerprintMismatch:
+            self.fatal = True
             self.status = "服务器证书指纹不匹配，连接已取消。"
         except aiohttp.WSServerHandshakeError as exc:
+            self.fatal = exc.status not in (408,409,429) and not 500 <= exc.status < 600
             if exc.status in (408,409,429) or 500 <= exc.status < 600:
                 self.retry_after = 60 if exc.status == 429 else 2
             self.status = {401: "桌面令牌无效，请在远程投屏中忘记令牌后重新输入", 409: "服务器已有会话", 429: "请求过多，请稍后重试"}.get(
@@ -170,6 +183,8 @@ class RemoteReceiver:
         except ValueError:
             self.status = "请确认使用Sìglow 0.6 和服务器 0.3.0。"
         except Exception as exc:
+            logging.getLogger("smartcast").exception("Remote session failed")
+            self.retry_after = 2
             self.status = f"协商失败（{type(exc).__name__}）"
         finally:
             self.qr = self.check = ""

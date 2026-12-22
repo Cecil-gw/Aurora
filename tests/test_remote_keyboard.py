@@ -38,3 +38,17 @@ def test_shortcut_order(monkeypatch):
     assert keys == [(17,0),(16,0),(83,0),(83,2),(16,2),(17,2)]
     for mods in [["Ctrl","Ctrl"],["unknown"],[[]],"Win"]:
         assert not kb.send(json.dumps(dict(action="key",value="F12",mods=mods)))
+
+
+def test_win_is_standalone_key(monkeypatch):
+    api=Mock()
+    strokes=[]
+    def capture(n,items,size):
+        for item in items:
+            e=kb.Keyboard.from_buffer(item.events)
+            strokes.append((e.vk,e.flags))
+        return n
+    api.user32.SendInput=capture
+    monkeypatch.setattr(kb.c,"windll",api,raising=False)
+    assert kb.send(json.dumps({"action":"key","value":"Win","mods":[]}))
+    assert strokes==[(91,1),(91,3)]

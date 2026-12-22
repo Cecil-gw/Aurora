@@ -20,6 +20,7 @@ from ui.theme import COLORS
 
 
 class DeviceCard(QFrame):
+    usb_desktop_requested = Signal(str)
     start_requested = Signal(str)
     stop_requested = Signal(str)
     details_requested = Signal(str)
@@ -144,6 +145,10 @@ class DeviceCard(QFrame):
         self.disconnect_button.setCursor(Qt.PointingHandCursor)
         self.disconnect_button.clicked.connect(lambda: self.disconnect_requested.emit(self.device.serial))
         primary_actions.addWidget(self.start_button, 1)
+        self.usb_desktop_button = QPushButton(tr("电脑桌面投屏"))
+        self.usb_desktop_button.setObjectName("GhostButton")
+        self.usb_desktop_button.clicked.connect(lambda: self.usb_desktop_requested.emit(self.device.serial))
+        primary_actions.addWidget(self.usb_desktop_button)
         primary_actions.addWidget(self.stop_button)
         layout.addLayout(primary_actions)
 
@@ -258,6 +263,8 @@ class DeviceCard(QFrame):
             self.status_label.set_tone("error")
 
         online = self.device.state == "device"
+        self.usb_desktop_button.setVisible(self.device.connection_type == CONNECTION_USB)
+        self.usb_desktop_button.setEnabled(online)
         if state == "starting":
             self.start_button.setText(tr("启动中…"))
         elif state == "detecting":
@@ -269,7 +276,7 @@ class DeviceCard(QFrame):
         if detected:
             self.start_button.setText(tr("使用Sìglow APK"))
         elif online and self.device.connection_type == CONNECTION_USB and state == "idle":
-            self.start_button.setText(tr("USB 调试投屏"))
+            self.start_button.setText(tr("手机窗口投屏"))
         self.start_button.setToolTip(tr("先用已授权的 USB 调试投屏，启动失败后切换到Sìglow APK。")
                                      if self.device.connection_type == CONNECTION_USB else "")
         self.start_button.setEnabled(detected or (online and state in {"idle", "error"}))

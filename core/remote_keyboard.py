@@ -11,6 +11,7 @@ KEYS.update({"Space":32, "Del":46, "Ins":45, "Home":36, "End":35, "PgUp":33, "Pg
              "Caps":20, "Minus":189, "Equal":187, "Comma":188, "Dot":190, "Slash":191,
              "Quote":222, "Semi":186, "Open":219, "Close":221, "Pipe":220, "Tick":192})
 MODS = {"Ctrl":17, "Shift":16, "Alt":18, "Win":91}
+KEYS.update(MODS)
 
 
 class Input(c.Structure):
@@ -35,7 +36,7 @@ def send(message):
             return False
         if event["action"] == "key":
             vk = KEYS[value]
-            strokes = [(vk, 0, int(33 <= vk <= 40 or vk in (45,46)))]
+            strokes = [(vk, 0, int(33 <= vk <= 40 or vk in (45,46,91)))]
         elif event["action"] == "text" and not mods and all(ord(ch)>=32 and ord(ch)!=127 for ch in value):
             data = value.encode("utf-16-le")
             strokes = [(0, unit, 4) for unit in memoryview(data).cast("H")]

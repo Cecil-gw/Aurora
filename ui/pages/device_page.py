@@ -28,6 +28,7 @@ from ui.theme import COLORS
 
 
 class DevicePage(QWidget):
+    usb_desktop_requested = Signal(str)
     start_requested = Signal(str)
     stop_requested = Signal(str)
     details_requested = Signal(str)
@@ -266,6 +267,7 @@ class DevicePage(QWidget):
             card = self.cards.get(device.serial)
             if card is None:
                 card = DeviceCard(device)
+                card.usb_desktop_requested.connect(self.usb_desktop_requested)
                 card.start_requested.connect(self.start_requested)
                 card.stop_requested.connect(self.stop_requested)
                 card.details_requested.connect(self.details_requested)

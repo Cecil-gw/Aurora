@@ -610,7 +610,11 @@ class BackgroundLayer(QWidget):
         from PySide6.QtCore import QPropertyAnimation  # 局部导入避免循环
 
         if self._zoom_anim is not None:
-            self._zoom_anim.stop()
+            import shiboken6
+            if shiboken6.isValid(self._zoom_anim):
+                self._zoom_anim.stop()
+                self._zoom_anim.deleteLater()
+            self._zoom_anim = None
         if not enabled or duration <= 0:
             self.set_zoom(1.0)
             return

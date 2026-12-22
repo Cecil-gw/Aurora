@@ -48,6 +48,7 @@ class OverviewPage(QWidget):
     manage_requested = Signal()
     cast_requested = Signal()
     settings_requested = Signal()
+    usb_desktop_requested = Signal(str)
     start_requested = Signal(str)
     stop_requested = Signal(str)
     details_requested = Signal(str)
@@ -248,50 +249,29 @@ class OverviewPage(QWidget):
                 item.widget().deleteLater()
 
     def _make_small_card(self, device: DeviceInfo, state: str) -> QFrame:
-        tr("单行紧凑卡片：机型图标 + 名称 + 开始投屏。")
-        from core.device_info import device_screen_kind
-
-        kind = device_screen_kind(device)  # phone / tablet
-
         card = QFrame()
         card.setObjectName("DeviceCard")
-        card.setFixedHeight(54)
-        card.setMinimumWidth(210)
-        card.setMaximumWidth(320)
-        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        row = QHBoxLayout(card)
-        row.setContentsMargins(10, 6, 10, 6)
-        row.setSpacing(9)
-
-        icon_badge = QLabel()
-        icon_badge.setFixedSize(30, 30)
-        icon_badge.setAlignment(Qt.AlignCenter)
-        icon_badge.setPixmap(icon(kind, COLORS["accent_hover"], 20).pixmap(20, 20))
-        row.addWidget(icon_badge, 0, Qt.AlignVCenter)
-
-        name = QLabel(f"{device.manufacturer} {device.model}".strip())
-        name.setObjectName("InfoValue")
-        name.setWordWrap(False)
-        name.setMinimumWidth(0)
-        name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        row.addWidget(name, 1)
-
-        online = device.state == "device"
-        if device.needs_aircast:
-            online = True
-            start_btn = QPushButton(tr("Sìglow APK"))
-        else:
-            start_btn = QPushButton(tr("开始投屏") if online else tr("不可用"))
-        start_btn.setObjectName("PrimaryButton")
-        start_btn.setFixedHeight(28)
-        start_btn.setMinimumWidth(78)
-        start_btn.setCursor(Qt.PointingHandCursor)
-        start_btn.setEnabled(online and state in ("idle", "error"))
-        start_btn.clicked.connect(
-            lambda checked, s=device.serial: self.start_requested.emit(s)
-        )
-        row.addWidget(start_btn, 0, Qt.AlignVCenter)
+        card.setMinimumWidth(170)
+        card.setMaximumWidth(240)
+        column = QVBoxLayout(card)
+        column.setContentsMargins(14, 14, 14, 14)
+        title = QLabel(device.model or device.serial)
+        title.setWordWrap(True)
+        title.setObjectName("CardTitle")
+        column.addWidget(title)
+        status = QLabel(tr("USB 已授权") if device.state=="device" and device.connection_type=="usb" else tr("已连接") if device.state=="device" else tr("等待授权"))
+        status.setObjectName("Caption")
+        column.addWidget(status)
+        start = QPushButton(tr("手机窗口投屏"))
+        start.setObjectName("PrimaryButton")
+        start.setEnabled(device.needs_aircast or (device.state=="device" and state in ("idle","error")))
+        start.clicked.connect(lambda _, serial=device.serial: self.start_requested.emit(serial))
+        column.addWidget(start)
+        if device.connection_type=="usb" and not device.needs_aircast:
+            desktop = QPushButton(tr("电脑桌面投屏"))
+            desktop.setEnabled(device.state=="device")
+            desktop.clicked.connect(lambda _, serial=device.serial: self.usb_desktop_requested.emit(serial))
+            column.addWidget(desktop)
         return card
 
     def set_device_cards(self, devices: list[DeviceInfo], cast_states: dict[str, str]) -> None:

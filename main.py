@@ -76,6 +76,9 @@ def _ensure_single_instance() -> bool:
 
 
 def main() -> int:
+    if "--ui-profile" in sys.argv:
+        from core.ui_profile import run
+        return run(sys.argv[sys.argv.index("--ui-profile")+1])
     if "--release-self-test" in sys.argv:
         from core.release_check import self_test
         return self_test()

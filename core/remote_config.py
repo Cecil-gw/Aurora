@@ -4,7 +4,6 @@ import re
 from ipaddress import IPv4Address
 from pathlib import Path
 
-import aiohttp
 from core import pairing_store
 from utils.system_utils import resource_path
 
@@ -28,6 +27,7 @@ def parse(value):
 
 
 async def version(cfg):
+    import aiohttp
     pin = aiohttp.Fingerprint(bytes.fromhex(cfg["sha256"]))
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4)) as client:
         async with client.get(f'https://{IPv4Address(cfg["host"])}:8443/health',
@@ -38,6 +38,7 @@ async def version(cfg):
 
 
 async def request(cfg, action, token):
+    import aiohttp
     pin = aiohttp.Fingerprint(bytes.fromhex(cfg["sha256"]))
     headers = {"X-Invite":token} if action=="redeem" else {"Authorization":"Bearer "+token}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as client:
@@ -53,6 +54,7 @@ async def request(cfg, action, token):
 
 
 async def activate(value):
+    import aiohttp
     try:
         cfg, key = parse(value)
     except ValueError:

@@ -58,7 +58,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
    ready=true;mode.setVisibility(View.VISIBLE);return true;
   }
   if(!msg.startsWith("cursor:"))return false;
-  if(active||android.os.SystemClock.uptimeMillis()-lastMove<100)return true;
+  if(active||(r.mouse!=null&&r.mouse.zones.containsValue(6))||android.os.SystemClock.uptimeMillis()-lastMove<100)return true;
   if(msg.equals("cursor:off")){arrow.setVisibility(View.INVISIBLE);return true;}
   String[] parts=msg.split(":");
   if(parts.length==3)try{
@@ -72,6 +72,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
   arrow.setX(r.renderer.getLeft()+x*r.renderer.getWidth()-r.ui.dp(2));
   arrow.setY(r.renderer.getTop()+y*r.renderer.getHeight()-r.ui.dp(2));
   arrow.setVisibility(View.VISIBLE);
+  if(r.mouse!=null)r.mouse.follow(r.renderer.getLeft()+x*r.renderer.getWidth(),r.renderer.getTop()+y*r.renderer.getHeight());
  }
  boolean event(String action){
   try{return send(new JSONObject().put("action",action).put("x",x).put("y",y).toString());}
@@ -101,6 +102,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
   return false;
  }
  public boolean onTouch(View v,MotionEvent e){
+  if(r.mouse!=null&&r.mouse.getVisibility()==View.VISIBLE)return true;
   int action=e.getActionMasked();
   if(action==MotionEvent.ACTION_CANCEL||r.closed||r.incoming==null){cancel();return true;}
   float a=e.getX(),b=e.getY();

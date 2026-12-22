@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aircast" android:versionCode="20" android:versionName="0.20">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aircast" android:versionCode="28" android:versionName="0.28">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -8,12 +8,13 @@
 <uses-permission android:name="android.permission.CAMERA"/>
 <uses-feature android:name="android.hardware.camera" android:required="false"/>
 <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
-<application android:icon="@drawable/app_icon" android:label="Sìglow" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+<application android:icon="@drawable/app_icon" android:label="Sìglow" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security">
 <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <intent-filter><action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"/></intent-filter>
 <meta-data android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" android:resource="@xml/accessory"/>
 </activity>
+<activity android:name=".UsbDesktop" android:exported="true" android:configChanges="orientation|screenSize"/>
 <service android:name=".Cast" android:foregroundServiceType="mediaProjection" android:exported="false"/>
 <service android:name=".Control" android:label="Sìglow · 远程控制" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
 <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

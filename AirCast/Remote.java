@@ -18,6 +18,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
  static Remote current;
  boolean desktop;
  String pairingCode,checkCode;
+ String initialCode;
  String signedOffer(String sdp)throws Exception{
   KeyStore keys=KeyStore.getInstance("AndroidKeyStore");
   keys.load(null);
@@ -36,10 +37,16 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   return sdp+"a=x-smartcast-view:"+Base64.getEncoder().encodeToString(keys.getCertificate(alias).getPublicKey().getEncoded())
     +"."+Base64.getEncoder().encodeToString(signer.sign())+"\r\n";
  }
+ VirtualMouse mouse;
  DesktopPointer pointer;
  SurfaceViewRenderer renderer;
  android.app.Dialog viewer;
  VideoTrack incoming;
+ AudioTrack incomingAudio;
+ org.webrtc.audio.JavaAudioDeviceModule audioDevice;
+ boolean audioMuted;
+ int previousVolumeStream;
+ boolean volumeStreamChanged;
  android.app.Dialog keyboard;
  android.widget.EditText draft;
  boolean sending;
@@ -99,46 +106,9 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
  }
  void showKeys(){
   if(closed||incoming==null||control.state()!=DataChannel.State.OPEN)return;
-  if(keyboard!=null){keyboard.show();return;}
-  keyboard=new android.app.Dialog(ui,android.R.style.Theme_Material_Light_Dialog_NoActionBar);
-  android.widget.LinearLayout panel=new android.widget.LinearLayout(ui);panel.setOrientation(1);
-  panel.setBackground(ui.rounded(0xfff5f7f4,18));int gap=ui.dp(12);panel.setPadding(gap,gap,gap,gap);
-  android.widget.LinearLayout line=new android.widget.LinearLayout(ui);panel.addView(line);
-  draft=new android.widget.EditText(ui);ui.field(draft);draft.setHint("先点电脑输入框，再输入文字");
-  draft.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(256)});
-  draft.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-  line.addView(draft,new android.widget.LinearLayout.LayoutParams(0,ui.dp(48),1));
-  android.widget.Button send=new android.widget.Button(ui);send.setText("发送");ui.style(send,true);
-  line.addView(send,new android.widget.LinearLayout.LayoutParams(ui.dp(72),ui.dp(48)));
-  send.setOnClickListener(v->sendKey("text",draft.getText().toString()));
-  draft.setOnEditorActionListener((v,id,event)->{send.performClick();return true;});
-  Button toggle=new Button(ui);toggle.setText("功能键");toggle.setTextSize(12);
-  toggle.setPadding(0,0,0,0);line.addView(toggle,new LinearLayout.LayoutParams(ui.dp(66),ui.dp(48)));
-  LinearLayout letters=new LinearLayout(ui),extra=new LinearLayout(ui);
-  for(LinearLayout page:new LinearLayout[]{letters,extra}){page.setOrientation(1);panel.addView(page);}
-  keyRow(letters,"1 2 3 4 5 6 7 8 9 0 ⌫:back");
-  keyRow(letters,"Q W E R T Y U I O P");
-  keyRow(letters,"A S D F G H J K L ↵:enter");
-  keyRow(letters,"Z X C V B N M ,:Comma .:Dot /:Slash");
-  keyRow(extra,"Esc:esc F1 F2 F3 F4 F5 F6");
-  keyRow(extra,"F7 F8 F9 F10 F11 F12 Del");
-  keyRow(extra,"Caps Ins Home End PgUp PgDn Tab:tab");
-  keyRow(extra,"`:Tick -:Minus =:Equal [:Open ]:Close ;:Semi ':Quote \\:Pipe");
-  extra.setVisibility(8);
-  toggle.setOnClickListener(v->{
-   boolean fn=extra.getVisibility()!=0;
-   extra.setVisibility(fn?0:8);letters.setVisibility(fn?8:0);toggle.setText(fn?"字母":"功能键");
+  CastPanels.keyboard(ui,(action,value,mods)->{
+   try{pointer.send("vk:"+new JSONObject().put("action",action).put("value",value).put("mods",mods));}catch(Exception ignored){}
   });
-  keyRow(panel,"Ctrl Shift Alt Win 空格:Space ←:left ↑:up ↓:down →:right 收起");
-  panel.setFocusableInTouchMode(true);panel.requestFocus();
-  keyboard.setOnDismissListener(d->clearModifiers());
-  ScrollView body=new ScrollView(ui);body.addView(panel);keyboard.setContentView(body);
-  android.view.Window win=keyboard.getWindow();
-  win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-  win.setGravity(android.view.Gravity.BOTTOM);
-  win.setDimAmount(.08f);
-  win.setSoftInputMode(0x12);
-  keyboard.show();win.setLayout(-1,-2);
  }
  final String[] modes={"auto","quality","smooth"};
  final String[] labels={"自动匹配","画质优先","流畅优先"};
@@ -163,6 +133,18 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   box.setBackgroundColor(android.graphics.Color.BLACK);
   box.addView(renderer,new android.widget.FrameLayout.LayoutParams(-2,-2,17));
   pointer=new DesktopPointer(this,box);
+  mouse=VirtualMouse.attach(box,new VirtualMouse.Sink(){
+   public void action(String action){if(action.equals("release"))pointer.send("release");else pointer.event(action);}
+   public void move(float dx,float dy){
+    pointer.x=DesktopPointer.clamp(pointer.x+dx/Math.max(1,renderer.getWidth()));
+    pointer.y=DesktopPointer.clamp(pointer.y+dy/Math.max(1,renderer.getHeight()));
+    pointer.draw();pointer.event("move");
+   }
+  });
+  android.widget.Button mouseToggle=new android.widget.Button(ui);
+  mouseToggle.setText("鼠标");
+
+  mouseToggle.setOnClickListener(v->{pointer.cancel();mouse.settings();});
   android.widget.Button stop=new android.widget.Button(ui);
   android.widget.Button next=new android.widget.Button(ui);
   next.setText("切换屏幕");
@@ -189,13 +171,20 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   android.widget.Button keys=new android.widget.Button(ui);
   keys.setText("键盘");keys.setOnClickListener(v->showKeys());
 
+  android.widget.Button mute=new android.widget.Button(ui);
+  mute.setText("静音");
+  mute.setOnClickListener(v->{
+   audioMuted=!audioMuted;
+   if(incomingAudio!=null)incomingAudio.setEnabled(!audioMuted);
+   mute.setText(audioMuted?"开声音":"静音");
+  });
   stop.setText("断开");
   stop.setOnClickListener(v->finish("已断开"));
-  for(android.widget.Button button:new android.widget.Button[]{next,quality,pointer.mode,keys,stop}){
+  for(android.widget.Button button:new android.widget.Button[]{next,quality,mouseToggle,keys,mute,stop}){
    button.setTextSize(13);button.setPadding(0,0,0,0);button.setMinimumWidth(0);button.setMinWidth(0);
-   bar.addView(button,new android.widget.LinearLayout.LayoutParams(0,ui.dp(44),1));
+   bar.addView(button,new android.widget.LinearLayout.LayoutParams(0,ui.dp(38),1));
   }
-  box.addView(bar,new android.widget.FrameLayout.LayoutParams(Math.min(ui.dp(400),ui.getResources().getDisplayMetrics().widthPixels),-2,49));
+  box.addView(bar,new android.widget.FrameLayout.LayoutParams(Math.min(ui.dp(480),ui.getResources().getDisplayMetrics().widthPixels),-2,49));
   android.widget.TextView verify=new android.widget.TextView(ui);
   verify.setText(pairingCode.length()>6?"正在连接我的电脑…":"核对码  "+checkCode+" · 首次连接请在电脑确认");
   verify.setTag("verify");
@@ -205,13 +194,19 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   viewer.setContentView(box);
   viewer.setOnCancelListener(d->finish("已断开"));
   viewer.show();
+  viewer.getWindow().getDecorView().setSystemUiVisibility(5894);
   renderer.setOnTouchListener(pointer);
   renderer.setOnGenericMotionListener(pointer);
  }
  public void onTrack(RtpTransceiver transceiver){
   if(!desktop)return;
   MediaStreamTrack media=transceiver.getReceiver().track();
-  if(media instanceof AudioTrack){media.setEnabled(true);return;}
+  if(media instanceof AudioTrack){
+   main.post(()->{
+    if(!closed){incomingAudio=(AudioTrack)media;incomingAudio.setEnabled(!audioMuted);}
+   });
+   return;
+  }
   main.post(()->{
    if(!closed&&media instanceof VideoTrack&&incoming==null){
     incoming=(VideoTrack)media;
@@ -274,7 +269,7 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   current.connect(code);
  }
  void connect(String code){
-  pairingCode=code;
+  pairingCode=code;initialCode=code;
   ui.state.setText("正在连接远程服务器…");
   try{
    JSONObject config=new JSONObject(ui.getPreferences(0).getString("endpoint","{}"));
@@ -334,6 +329,10 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
       ui.state.setText("核对码  "+data.getString("check")+"\n请在电脑上核对并确认。");
       break;
      case "ready":
+      android.content.SharedPreferences.Editor remembered=ui.getSharedPreferences("LastConnection",0).edit();
+      remembered.putString("mode",desktop?"remote-desktop":"remote-phone");
+      if(initialCode!=null&&initialCode.matches("[0-9]{6}"))remembered.putString("remote-code",initialCode);
+      remembered.apply();
       settings=data;
       if(ui.isFinishing()||ui.isDestroyed()||Cast.active){finish("请重新连接");return;}
       if(desktop){start(null,null);break;}
@@ -375,7 +374,17 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   try{
    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(ui.getApplicationContext()).createInitializationOptions());
    egl=EglBase.create();
-   factory=PeerConnectionFactory.builder()
+   audioDevice=org.webrtc.audio.JavaAudioDeviceModule.builder(ui.getApplicationContext())
+    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+    .setUseStereoOutput(true).createAudioDeviceModule();
+   if(desktop){
+    previousVolumeStream=ui.getVolumeControlStream();
+    ui.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+    volumeStreamChanged=true;
+   }
+   factory=PeerConnectionFactory.builder().setAudioDeviceModule(audioDevice)
      .setVideoEncoderFactory(new DefaultVideoEncoderFactory(egl.getEglBaseContext(),true,true))
      .setVideoDecoderFactory(new DefaultVideoDecoderFactory(egl.getEglBaseContext())).createPeerConnectionFactory();
    List<PeerConnection.IceServer> servers=new ArrayList<>();
@@ -519,6 +528,9 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   if(source!=null)source.dispose();
   if(helper!=null)helper.dispose();
   if(factory!=null)factory.dispose();
+  if(audioDevice!=null){audioDevice.release();audioDevice=null;}
+  incomingAudio=null;
+  if(volumeStreamChanged){ui.setVolumeControlStream(previousVolumeStream);volumeStreamChanged=false;}
   if(egl!=null)egl.release();
   if(cast!=null)cast.stopSelf();
  }
