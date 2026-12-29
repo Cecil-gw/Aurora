@@ -56,7 +56,7 @@ from core.media_manager import MediaManager
 from core.parameter_optimizer import effective_cast_parameters
 from core.scrcpy_manager import ScrcpyManager
 from core.update_manager import UpdateManager
-from core.version import APP_VERSION, UPDATE_RELEASE_URL
+from core.version import APP_VERSION
 from ui.components.edge_grip import EdgeGrip
 from ui.components.sidebar import Sidebar
 from ui.components.cast_toolbar import CastToolBar
@@ -352,7 +352,7 @@ class MainWindow(QMainWindow):
         self.settings_page.detect_adb_requested.connect(lambda path: self.check_tool("adb", path, notify=True))
         self.settings_page.detect_scrcpy_requested.connect(lambda path: self.check_tool("scrcpy", path, notify=True))
         self.settings_page.update_check_requested.connect(lambda: self.check_for_updates(manual=True))
-        self.settings_page.update_download_requested.connect(self.open_update_download)
+        self.settings_page.update_download_requested.connect(self.show_update_dialog)
 
         self.detail_page.back_requested.connect(self.show_device_page)
         self.detail_page.start_requested.connect(self.start_cast)
@@ -1812,21 +1812,14 @@ class MainWindow(QMainWindow):
                 5000,
             )
         if manual:
-            notes = info.notes[:1800] if info.notes else tr("暂无详细更新说明。")
-            box = QMessageBox(self)
-            box.setWindowTitle(tr("发现新版本"))
-            box.setIcon(QMessageBox.Information)
-            box.setText(tr("Aurora v{} 已发布").format(info.version))
-            box.setInformativeText(notes)
-            download_btn = box.addButton(tr("打开下载页"), QMessageBox.AcceptRole)
-            box.addButton(tr("稍后"), QMessageBox.RejectRole)
-            box.exec()
-            if box.clickedButton() is download_btn:
-                self.open_update_download(info.installer_url or info.html_url)
+            self.show_update_dialog()
 
-    def open_update_download(self, url: str) -> None:
-        target = url or UPDATE_RELEASE_URL
-        QDesktopServices.openUrl(QUrl(target))
+    def show_update_dialog(self) -> None:
+        if self._available_update:
+            from ui.update_dialog import UpdateDialog
+            dialog = UpdateDialog(self._available_update, self)
+            dialog.exec()
+            dialog.deleteLater()
 
     def show_home_page(self) -> None:
         self.detail_serial = None

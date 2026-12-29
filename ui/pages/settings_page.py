@@ -37,7 +37,7 @@ class SettingsPage(QWidget):
     clear_logs_requested = Signal()
     export_logs_requested = Signal()
     update_check_requested = Signal()
-    update_download_requested = Signal(str)
+    update_download_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -376,7 +376,7 @@ class SettingsPage(QWidget):
     def _build_update_section(self) -> QWidget:
         section = SettingsSection(
             tr("软件更新"),
-            tr("自动检查 GitHub Releases，只提示更新，不会静默替换正在运行的程序。"),
+            tr("查看版本说明，下载并安装新版 Aurora。"),
             "refresh",
         )
         version_row = QHBoxLayout()
@@ -397,13 +397,13 @@ class SettingsPage(QWidget):
         self.update_status.setWordWrap(True)
         section.body.addWidget(self.update_status)
 
-        self.update_download_button = QPushButton(tr("打开更新下载页"))
+        self.update_download_button = QPushButton(tr("查看更新"))
         self.update_download_button.setObjectName("PrimaryButton")
         self.update_download_button.setIcon(icon("export", "#FFFFFF", 14))
         self.update_download_button.setIconSize(QSize(14, 14))
         self.update_download_button.setCursor(Qt.PointingHandCursor)
         self.update_download_button.setVisible(False)
-        self.update_download_button.clicked.connect(self._emit_update_download)
+        self.update_download_button.clicked.connect(self.update_download_requested.emit)
         section.body.addWidget(self.update_download_button)
 
         auto_row = QHBoxLayout()
@@ -426,7 +426,6 @@ class SettingsPage(QWidget):
         self.auto_update_check.toggled.connect(self.auto_download_update.setEnabled)
         row.addWidget(self.auto_download_update)
         section.body.addLayout(row)
-        self._update_url = ""
         return section
 
     def load(self, settings: dict) -> None:
@@ -588,28 +587,13 @@ class SettingsPage(QWidget):
         repolish(self.update_status)
 
     def set_update_available(self, info) -> None:
-        self.update_download_button.setText(tr("打开更新下载页"))
-        if info.local_file:
-            from pathlib import Path
-            self._update_url = Path(info.local_file).parent.as_uri()
-            self.update_download_button.setText(tr("打开下载目录"))
-            self.update_download_button.show()
-            self.set_update_status(tr("v{} 安装包已下载并通过校验。").format(info.version), "success")
-            return
-        self._update_url = info.installer_url or info.html_url
-        self.set_update_status(
-            tr("发现新版本 v{}。当前版本 v{}，可打开下载页安装更新。").format(info.version, APP_VERSION),
-            "success",
-        )
-        self.update_download_button.setVisible(bool(self._update_url))
+        self.update_download_button.setText(tr("安装更新") if info.local_file else tr("查看更新"))
+        self.update_download_button.show()
+        message = tr("v{} 安装包已下载并通过校验。") if info.local_file else tr("发现新版本 v{}")
+        self.set_update_status(message.format(info.version), "success")
 
     def clear_update_available(self) -> None:
-        self._update_url = ""
-        self.update_download_button.setVisible(False)
-
-    def _emit_update_download(self) -> None:
-        if self._update_url:
-            self.update_download_requested.emit(self._update_url)
+        self.update_download_button.hide()
 
     def append_log(self, line: str) -> None:
         self._log_lines.append(line)

@@ -163,7 +163,7 @@ class UpdateManager:
 
 
 
-def cache_installer(info, folder, cancelled):
+def cache_installer(info, folder, cancelled, progress=None):
     import hashlib
     import tempfile
     from pathlib import Path
@@ -184,12 +184,20 @@ def cache_installer(info, folder, cancelled):
     temp = tempfile.NamedTemporaryFile(dir=folder, delete=False)
     try:
         with temp, urllib.request.urlopen(expected, timeout=10) as response:
+            headers = getattr(response, "headers", {})
+            length = int(headers.get("Content-Length", 0) or 0)
+            last_percent = -1
             while not cancelled():
                 chunk = response.read(262144)
                 if not chunk:
                     break
                 temp.write(chunk)
                 sha.update(chunk)
+                if progress and length:
+                    percent = min(99, temp.tell() * 100 // length)
+                    if percent != last_percent:
+                        progress(percent)
+                        last_percent = percent
                 if temp.tell() > 1024**3:
                     return ""
         if cancelled() or sha.hexdigest() != info.digest[7:]:
