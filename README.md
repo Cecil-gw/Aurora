@@ -21,12 +21,11 @@
 
 | 设备 | 下载 | 安装 |
 |---|---|---|
-| Windows 10/11 x64 | [Aurora 1.5.5 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.5/AuroraSetup.exe) | 退出旧版后运行 |
-| Windows 免安装 | [Aurora 便携版](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.5/Aurora-Portable.zip) | 解压整个目录，运行 Aurora.exe |
-| Android 8.0+ | [Sìglow 0.20](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.5/Siglow-0.20.apk) | 在手机或平板打开 APK，按系统提示安装 |
+| Windows 10/11 x64 | [Aurora 1.6.1 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.1/AuroraSetup.exe) | 退出旧版后运行 |
+| Android 8.0+ | [Sìglow 0.32](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.1/Siglow-0.32.apk) | 在手机或平板打开 APK，按系统提示安装 |
 | Debian 13（可选） | [Aurora Server 0.5.0](https://github.com/Cecil-gw/Aurora/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) | [自己搭建远程投屏服务](server/SmartCastServer/README.md) |
 
-[更新日志](CHANGELOG.md) · [SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/download/v1.5.5/SHA256SUMS.txt)
+[更新日志](CHANGELOG.md) · [最新版与 SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/latest)
 
 ## 不开 USB 调试的本地投屏
 
@@ -38,7 +37,7 @@
 
 ## 电脑声音
 
-电脑投到手机和平板时，Aurora 会采集连接时 Windows 默认播放设备的声音，手机使用媒体音量调节。需要 Aurora 1.5.5、Sìglow 0.20，以及支持音频协商的服务端。管理员可从本次 Release 下载 AuroraServer-audio.tar.gz，解压后执行其中的 update-debian.sh，保留旧配置和证书。旧服务器会拒绝带音频的连接。
+电脑投到手机和平板时，Aurora 会采集连接时 Windows 默认播放设备的声音，手机使用媒体音量调节。需要 Aurora 1.5.5、Sìglow 0.20，以及支持音频协商的服务端。管理员可从 [v1.6.0 发布页](https://github.com/Cecil-gw/Aurora/releases/tag/v1.6.0) 下载 AuroraServer-audio.tar.gz，解压后执行其中的 update-debian.sh，保留旧配置和证书。旧服务器会拒绝带音频的连接。
 
 切换电脑耳机或扬声器后请重新连接。手机投电脑和不开 USB 调试的本地投屏暂时只传画面。
 

@@ -11,6 +11,18 @@ import java.util.*;
 
 /** Shared Aurora styling for compact desktop-viewer panels. */
 final class CastPanels {
+ static final java.util.WeakHashMap<Activity,Dialog> openPanels=new java.util.WeakHashMap<>();
+ static final java.util.WeakHashMap<Activity,String> panelKinds=new java.util.WeakHashMap<>();
+ static boolean toggleExisting(Activity a,String kind){
+  Dialog previous=openPanels.get(a);
+  boolean same=previous!=null&&previous.isShowing()&&kind.equals(panelKinds.get(a));
+  if(previous!=null&&previous.isShowing())previous.dismiss();
+  openPanels.remove(a);panelKinds.remove(a);
+  return same;
+ }
+ static void remember(Activity a,Dialog dialog,String kind){
+  openPanels.put(a,dialog);panelKinds.put(a,kind);
+ }
  interface Input { void send(String action,String value,JSONArray mods); }
  static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
  static GradientDrawable bg(Context c,int color,int radius){
@@ -32,7 +44,10 @@ final class CastPanels {
   lp.setMargins(dp(row.getContext(),2),dp(row.getContext(),3),dp(row.getContext(),2),dp(row.getContext(),3));row.addView(button,lp);
  }
  static Dialog show(Activity a,LinearLayout content,int maxWidth){
+  Dialog previous=openPanels.get(a);
+  if(previous!=null&&previous.isShowing())previous.dismiss();
   Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+  remember(a,d,"other");
   ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(content);
   d.setContentView(scroll);Window w=d.getWindow();
   w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
@@ -42,6 +57,7 @@ final class CastPanels {
   return d;
  }
  static void keyboard(Activity a,Input input){
+  if(toggleExisting(a,"keyboard"))return;
   LinearLayout p=panel(a,null),top=new LinearLayout(a);p.addView(top);
   EditText draft=new EditText(a);draft.setSingleLine();draft.setTextSize(14);draft.setTextColor(0xff263d33);
   draft.setHint("中文或整段文字");draft.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(256)});
@@ -60,7 +76,13 @@ final class CastPanels {
   toggle.setOnClickListener(v->{boolean fn=functions.getVisibility()!=0;functions.setVisibility(fn?0:8);letters.setVisibility(fn?8:0);toggle.setText(fn?"字母":"功能键");});
   keys(a,p,"Ctrl Shift Alt Win 空格:Space ←:left ↑:up ↓:down →:right",input,modifiers,modButtons,clear);
   p.setFocusableInTouchMode(true);p.requestFocus();
-  Dialog d=show(a,p,720);hide.setOnClickListener(v->d.dismiss());d.setOnDismissListener(v->clear.run());
+  Dialog d=show(a,p,720);remember(a,d,"keyboard");
+  if(a.getSharedPreferences("VirtualMouse",0).getBoolean("game",false)){
+   d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+   d.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+   d.setCanceledOnTouchOutside(false);
+  }
+  hide.setOnClickListener(v->d.dismiss());d.setOnDismissListener(v->{clear.run();input.send("release-keys","",new JSONArray());});
  }
  static void keys(Activity a,LinearLayout parent,String spec,Input input,Set<String> mods,Map<String,Button> buttons,Runnable clear){
   LinearLayout row=new LinearLayout(a);parent.addView(row);
@@ -69,6 +91,14 @@ final class CastPanels {
    Button b=button(a,parts[0],false);
    int h=a.getResources().getDisplayMetrics().widthPixels>a.getResources().getDisplayMetrics().heightPixels?29:36;
    rowButton(row,b,value.equals("Space")?2.5f:parts[0].length()>2?1.4f:1,h);
+   if(a.getSharedPreferences("VirtualMouse",0).getBoolean("game",false)){
+    b.setOnTouchListener((v,event)->{
+     int action=event.getActionMasked();
+     if(action==MotionEvent.ACTION_DOWN){input.send("keydown",value,new JSONArray());b.setAlpha(.55f);return true;}
+     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){input.send("keyup",value,new JSONArray());b.setAlpha(1);return true;}
+     return true;
+    });continue;
+   }
    if(value.equals("Win")){
     final boolean[] held={false},used={false};
     b.setOnTouchListener((v,event)->{

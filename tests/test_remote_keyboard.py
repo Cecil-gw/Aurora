@@ -52,3 +52,26 @@ def test_win_is_standalone_key(monkeypatch):
     monkeypatch.setattr(kb.c,"windll",api,raising=False)
     assert kb.send(json.dumps({"action":"key","value":"Win","mods":[]}))
     assert strokes==[(91,1),(91,3)]
+
+
+def test_game_held_keys_and_release(monkeypatch):
+    api=Mock()
+    events=[]
+    api.user32.MapVirtualKeyW.side_effect=lambda vk,mode: {87:17,16:42}[vk]
+    def capture(n,items,size):
+        for item in items:
+            k=kb.Keyboard.from_buffer(item.events)
+            events.append((k.vk,k.scan,k.flags))
+        return n
+    api.user32.SendInput=capture
+    monkeypatch.setattr(kb.c,"windll",api,raising=False)
+    session=kb.HeldKeyboard()
+    for value in ("W","Shift","W"):
+        assert session.send(json.dumps({"action":"keydown","value":value}))
+    assert events==[(0,17,8),(0,42,8)]
+    assert session.held=={"W","Shift"}
+    assert session.send(json.dumps({"action":"keyup","value":"W"}))
+    assert events[-1]==(0,17,10)
+    assert session.release()
+    assert not session.held and events[-1]==(0,42,10)
+    assert not session.send(json.dumps({"action":"keydown","value":"unknown"}))

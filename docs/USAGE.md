@@ -233,7 +233,7 @@ resources/assets/illustrations/logs/background.png       运行日志
 
 ### 已有人提供服务器：不用自己部署
 
-1. 安装 Windows 的 `AuroraSetup.exe`（或解压 `Aurora-Portable.zip`），Android 安装 `Siglow-版本号.apk`。建议从同一发布页面下载配套客户端。
+1. 安装 Windows 的 `AuroraSetup.exe`，Android 安装 `Siglow-版本号.apk`。建议从同一发布页面下载配套客户端。
 2. 请服务器管理员在 Aurora 的「设置 → 远程服务器 → 管理授权」生成一次性邀请码。
 3. 在你自己的 Aurora 中打开「设置」，找到 ADB 配置上方的「远程服务器」，点击「使用邀请码」，粘贴**完整邀请码串**并确定。
 4. 邀请码通常 15 分钟有效，且只能兑换一次。验证成功后显示「已保存服务器和本机授权」，不需要再次点击页面的保存按钮。

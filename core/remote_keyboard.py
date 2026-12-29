@@ -52,3 +52,46 @@ def send(message):
         item.kind = 1
         Keyboard.from_buffer(item.events).__init__(vk,scan,flags,0,0)
     return c.windll.user32.SendInput(len(batch), batch, c.sizeof(Input)) == len(batch)
+
+
+class HeldKeyboard:
+    """Held scan-code keys owned by one desktop session."""
+    def __init__(self):
+        self.held = set()
+
+    def send(self, message):
+        try:
+            event = json.loads(message)
+            action = event.get("action")
+            if action == "release-keys":
+                return self.release()
+            if action not in ("keydown", "keyup"):
+                return send(message)
+            value = event["value"]
+            vk = KEYS[value]
+            if event.get("mods"):
+                return False
+            if action == "keydown" and value in self.held:
+                return True
+            if action == "keyup" and value not in self.held:
+                return True
+            scan = c.windll.user32.MapVirtualKeyW(vk, 0)
+            if not scan:
+                return False
+            flags = 8 | int(33 <= vk <= 40 or vk in (45,46,91)) | (2 if action == "keyup" else 0)
+            batch = (Input * 1)()
+            batch[0].kind = 1
+            Keyboard.from_buffer(batch[0].events).__init__(0,scan,flags,0,0)
+            if c.windll.user32.SendInput(1,batch,c.sizeof(Input)) != 1:
+                return False
+            if action == "keydown": self.held.add(value)
+            else: self.held.discard(value)
+            return True
+        except (KeyError,ValueError,TypeError):
+            return False
+
+    def release(self):
+        ok = True
+        for value in list(self.held):
+            ok = self.send(json.dumps({"action":"keyup","value":value})) and ok
+        return ok

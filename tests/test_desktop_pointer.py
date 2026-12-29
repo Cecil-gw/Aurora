@@ -78,3 +78,13 @@ def test_middle_button_press_and_release():
     video = desktop()
     send(video, "middle")
     assert flags(video) == [32, 64]
+
+
+def test_relative_game_movement_never_warps_cursor():
+    video=desktop()
+    video.pointer(json.dumps({"action":"relative","dx":12,"dy":-7}))
+    video.user.mouse_event.assert_called_once_with(1,12,-7,0,0)
+    video.user.SetCursorPos.assert_not_called()
+    for dx in (float("nan"),float("inf"),3000,"12",True):
+        video.pointer(json.dumps({"action":"relative","dx":dx,"dy":0}))
+    assert video.user.mouse_event.call_count==1

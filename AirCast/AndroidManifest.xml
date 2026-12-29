@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aircast" android:versionCode="29" android:versionName="0.29">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aircast" android:versionCode="32" android:versionName="0.32">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -14,7 +14,7 @@
 <intent-filter><action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"/></intent-filter>
 <meta-data android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" android:resource="@xml/accessory"/>
 </activity>
-<activity android:name=".UsbDesktop" android:exported="true" android:configChanges="orientation|screenSize"/>
+<activity android:name=".UsbDesktop" android:launchMode="singleTask" android:exported="true" android:configChanges="orientation|screenSize"/>
 <service android:name=".Cast" android:foregroundServiceType="mediaProjection" android:exported="false"/>
 <service android:name=".Control" android:label="Sìglow · 远程控制" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
 <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

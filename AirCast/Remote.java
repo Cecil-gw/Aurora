@@ -136,8 +136,13 @@ final class Remote extends WebSocketListener implements PeerConnection.Observer,
   mouse=VirtualMouse.attach(box,new VirtualMouse.Sink(){
    public void action(String action){if(action.equals("release"))pointer.send("release");else pointer.event(action);}
    public void move(float dx,float dy){
+    if(ui.getSharedPreferences("VirtualMouse",0).getBoolean("game",false)){
+     try{pointer.send(new JSONObject().put("action","relative").put("dx",dx).put("dy",dy).toString());}catch(Exception ignored){}return;
+    }
+
     pointer.x=DesktopPointer.clamp(pointer.x+dx/Math.max(1,renderer.getWidth()));
     pointer.y=DesktopPointer.clamp(pointer.y+dy/Math.max(1,renderer.getHeight()));
+    pointer.lastMove=android.os.SystemClock.uptimeMillis();
     pointer.draw();pointer.event("move");
    }
   });

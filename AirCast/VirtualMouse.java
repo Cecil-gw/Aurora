@@ -20,6 +20,7 @@ final class VirtualMouse extends View {
  float sensitivity;
  void settings(){
   android.app.Activity activity=(android.app.Activity)getContext();
+  if(CastPanels.toggleExisting(activity,"mouse"))return;
   android.widget.LinearLayout panel=CastPanels.panel(activity,"鼠标设置");
   android.widget.Switch visible=new android.widget.Switch(activity);visible.setText("显示虚拟鼠标");visible.setTextColor(0xff365b4b);visible.setChecked(getVisibility()==VISIBLE);panel.addView(visible);
   visible.setOnCheckedChangeListener((button,on)->setVisibility(on?VISIBLE:GONE));
@@ -36,8 +37,11 @@ final class VirtualMouse extends View {
     for(int j=0;j<3;j++){choices[j].setBackground(CastPanels.bg(activity,j==index?0xff507964:0xffe2eee7,10));choices[j].setTextColor(j==index?-1:0xff365b4b);}
    });
   }
+  android.widget.Switch game=new android.widget.Switch(activity);game.setText("游戏输入 · 相对鼠标 / 按住键盘");
+  game.setChecked(activity.getSharedPreferences("VirtualMouse",0).getBoolean("game",false));panel.addView(game);
+  game.setOnCheckedChangeListener((v,on)->{sink.action("release");activity.getSharedPreferences("VirtualMouse",0).edit().putBoolean("game",on).apply();});
   android.widget.Button done=CastPanels.button(activity,"完成",true);panel.addView(done,new android.widget.LinearLayout.LayoutParams(-1,dp(40)));
-  android.app.Dialog dialog=CastPanels.show(activity,panel,400);done.setOnClickListener(v->dialog.dismiss());
+  android.app.Dialog dialog=CastPanels.show(activity,panel,400);CastPanels.remember(activity,dialog,"mouse");done.setOnClickListener(v->dialog.dismiss());
  }
  float wheel;
  float cursorX,cursorY;

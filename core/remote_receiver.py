@@ -270,6 +270,7 @@ class RemoteReceiver:
                     def supported(message):
                         if self.desktop and not self.stopped.is_set() and not ws.closed:
                             if message == "pointer-v2":
+                                self.desktop.separate_cursor = True
                                 self.desktop.cursor_channel = channel
                                 channel.send("pointer-v2")
                                 channel.send("vk:ready")
@@ -280,12 +281,12 @@ class RemoteReceiver:
                                         channel.send(ack)
                             elif isinstance(message, str) and message.startswith("vk:"):
                                 from .remote_keyboard import send
-                                if not (len(message)<=512 and self.desktop.start_time is not None and send(message[3:])):
+                                if not (len(message)<=512 and self.desktop.start_time is not None and self.desktop.keyboard(message[3:])):
                                     channel.send("vk:error")
                             elif isinstance(message, str) and message.startswith("kbd:"):
                                 from .remote_keyboard import send
                                 ok = (len(message)<=2048 and self.desktop.start_time is not None
-                                      and send(message[4:]))
+                                      and self.desktop.keyboard(message[4:]))
                                 channel.send("kbd:ok" if ok else "kbd:error")
                             else:
                                 self.desktop.pointer(message)

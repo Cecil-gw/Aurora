@@ -1,10 +1,5 @@
-# 本地发行资源
+# 本地发布目录
 
-当前版本为 Aurora 1.6.0 / Sìglow 0.28。
+公开安装包放在 public 目录。Windows 使用 AuroraSetup.exe，Android 使用 Siglow-0.32.apk。
 
-- public 目录用于公开分发，包含 Windows 安装包、便携包、手机 APK 和服务端音频兼容更新包。
-- personal 目录用于本机使用，包含可直接运行的程序、当前设置和私人配置备份。请勿分享此目录。
-
-两份目录都已排除 Git 跟踪。当前整理仅在本地完成，尚未上传 GitHub。
-
-USB 电脑桌面投屏：数据线连接并授权 USB 调试，在设备管理卡片点「电脑 → 手机（USB）」，手机安装 Sìglow 0.28 并确认接收。详见 USB桌面使用说明.txt。
+[最新发布与 SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/latest)

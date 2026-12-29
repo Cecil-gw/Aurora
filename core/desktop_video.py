@@ -160,7 +160,7 @@ def convert(pixels, cap):
 
 
 class DesktopVideo(VideoStreamTrack):
-    def __init__(self):
+    def __init__(self, *, separate_cursor=False):
         super().__init__()
         self.user = ctypes.windll.user32
         self.screens = []
@@ -186,6 +186,7 @@ class DesktopVideo(VideoStreamTrack):
         self.since = time.monotonic()
         self.last_input = 0
         self.held = False
+        self.separate_cursor = separate_cursor
         self.cursor_channel = None
         self.draw_mouse = True
         self.last_cursor = None
@@ -219,7 +220,7 @@ class DesktopVideo(VideoStreamTrack):
             self.use_dx = False
         if self.camera:
             self.camera = None
-        draw_mouse = self.cursor_channel is None
+        draw_mouse = not self.separate_cursor
         source = av.open("desktop", format="gdigrab", options={
             "framerate": "60", "video_size": f"{width}x{height}",
             "offset_x": str(left), "offset_y": str(top), "draw_mouse": "1" if draw_mouse else "0"})
@@ -258,7 +259,7 @@ class DesktopVideo(VideoStreamTrack):
             self.requested = (self.index + 1) % len(self.screens)
 
     def capture(self):
-        if self.requested != self.index or (self.source and self.draw_mouse and self.cursor_channel):
+        if self.requested != self.index or (self.source and self.draw_mouse and self.separate_cursor):
             try:
                 self.open_screen(self.requested)
             except av.FFmpegError:
@@ -336,6 +337,8 @@ class DesktopVideo(VideoStreamTrack):
         return frame
 
     def stop(self):
+        if hasattr(self, "held_keyboard"):
+            self.held_keyboard.release()
         self.release_button()
         self.halt.set()
         if self.worker:
@@ -356,6 +359,12 @@ class DesktopVideo(VideoStreamTrack):
                 camera.release()
             self.cameras.clear()
 
+    def keyboard(self, message):
+        if not hasattr(self, "held_keyboard"):
+            from .remote_keyboard import HeldKeyboard
+            self.held_keyboard = HeldKeyboard()
+        return self.held_keyboard.send(message)
+
     def pointer(self, message):
         if not isinstance(message, str) or len(message)>256 or self.start_time is None:
             return
@@ -369,6 +378,11 @@ class DesktopVideo(VideoStreamTrack):
             return
         try:
             event = json.loads(message)
+            if event.get("action") == "relative":
+                dx,dy = event["dx"],event["dy"]
+                if all(type(v) in (int,float) and -2048 <= v <= 2048 for v in (dx,dy)):
+                    self.user.mouse_event(1, round(dx), round(dy), 0, 0)
+                return
             x, y, action = event["x"], event["y"], event["action"]
             if not all(type(v) in (int, float) and 0 <= v <= 1 for v in (x,y)):
                 return

@@ -103,16 +103,20 @@ class UsbDesktop:
             while not self.stopped.is_set():
                 await asyncio.sleep(.5)
         finally:
-            if self.ws is not None:
-                await self.ws.close()
+            if self.ws is not None and self.ws.prepared:
+                await self.ws.close(code=1001, message=b"desktop stopped")
             await runner.cleanup()
 
     async def connect(self, request):
-        if not secrets.compare_digest(request.query.get("token", ""), self.token) or self.ws is not None:
+        if not secrets.compare_digest(request.query.get("token", ""), self.token) or self.ws is not None or self.stopped.is_set():
             raise web.HTTPForbidden()
         ws = web.WebSocketResponse(heartbeat=10, max_msg_size=4096)
-        await ws.prepare(request)
         self.ws = ws
+        try:
+            await ws.prepare(request)
+        except BaseException:
+            self.ws = None
+            raise
         self.status = "手机已通过 USB 连接，等待确认"
         tasks = []
         try:
@@ -120,7 +124,7 @@ class UsbDesktop:
             if msg.type != WSMsgType.TEXT or msg.data != "accept":
                 return ws
             from core.desktop_video import DesktopVideo, DesktopEncoder
-            self.desktop = DesktopVideo()
+            self.desktop = DesktopVideo(separate_cursor=True)
             self.desktop.video_limit = 16000000
             self.desktop.policy.options = self.video_options
             self.desktop.encoder = DesktopEncoder(50000000)
@@ -132,7 +136,7 @@ class UsbDesktop:
                     break
                 if msg.data.startswith("kbd:"):
                     from core.remote_keyboard import send
-                    send(msg.data[4:])
+                    self.desktop.keyboard(msg.data[4:])
                 elif msg.data == "keyframe":
                     self.keyframe = True
                 elif msg.data == "next-display":
