@@ -21,8 +21,8 @@
 
 | 设备 | 下载 | 安装 |
 |---|---|---|
-| Windows 10/11 x64 | [Aurora 1.6.2 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.2/AuroraSetup.exe) | 退出旧版后运行 |
-| Android 8.0+ | [Sìglow 0.32](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.2/Siglow-0.32.apk) | 在手机或平板打开 APK，按系统提示安装 |
+| Windows 10/11 x64 | [Aurora 1.6.6 安装包](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.6/AuroraSetup.exe) | 退出旧版后运行 |
+| Android 8.0+ | [Sìglow 0.38](https://github.com/Cecil-gw/Aurora/releases/download/v1.6.6/Siglow-0.38.apk) | 在手机或平板打开 APK，按系统提示安装 |
 | Debian 13（可选） | [Aurora Server 0.5.0](https://github.com/Cecil-gw/Aurora/releases/download/v1.4.0/AuroraServer-0.5.0.tar.gz) | [自己搭建远程投屏服务](server/SmartCastServer/README.md) |
 
 [更新日志](CHANGELOG.md) · [最新版与 SHA-256 校验值](https://github.com/Cecil-gw/Aurora/releases/latest)

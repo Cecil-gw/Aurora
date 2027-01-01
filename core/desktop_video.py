@@ -198,6 +198,7 @@ class DesktopVideo(VideoStreamTrack):
         self.video_limit = 4500000
         self.cameras = {}
         self.use_dx = True
+        self.capture_backend = "winrt"
 
 
     def open_screen(self, index):
@@ -210,13 +211,23 @@ class DesktopVideo(VideoStreamTrack):
                         r = output.desc.DesktopCoordinates
                         if (r.left,r.top,r.right-r.left,r.bottom-r.top) == self.screens[index]:
                             if index not in self.cameras:
-                                self.cameras[index] = dxcam.create(device_idx=adapter,output_idx=slot,output_color="BGRA")
+                                self.cameras[index] = dxcam.create(device_idx=adapter, output_idx=slot,
+                                    output_color="BGRA", backend=self.capture_backend)
+                                if self.capture_backend == "winrt":
+                                    self.cameras[index]._duplicator._session.is_cursor_capture_enabled = not self.separate_cursor
                             self.camera = self.cameras[index]
+                            self.draw_mouse = not self.separate_cursor if self.capture_backend == "winrt" else False
                             self.index = index
                             self.last_input = time.monotonic()+.35
                             return
             except Exception:
-                pass
+                if self.capture_backend == "winrt":
+                    for camera in self.cameras.values():
+                        camera.release()
+                    self.cameras.clear()
+                    self.camera = None
+                    self.capture_backend = "dxgi"
+                    return self.open_screen(index)
             self.use_dx = False
         if self.camera:
             self.camera = None
@@ -246,9 +257,12 @@ class DesktopVideo(VideoStreamTrack):
             return
         left, top, width, height = self.screens[self.index]
         x, y = point.x - left, point.y - top
-        payload = "cursor:off"
-        if 0 <= x < width and 0 <= y < height:
-            payload = f"cursor:{x/max(1,width-1):.6f}:{y/max(1,height-1):.6f}"
+        if not (0 <= x < width and 0 <= y < height):
+            if self.last_cursor != "cursor:off":
+                channel.send("cursor:off")
+                self.last_cursor = "cursor:off"
+            return
+        payload = f"cursor:{x/max(1,width-1):.6f}:{y/max(1,height-1):.6f}"
         if payload != self.last_cursor:
             channel.send(payload)
             self.last_cursor = payload
@@ -259,6 +273,9 @@ class DesktopVideo(VideoStreamTrack):
             self.requested = (self.index + 1) % len(self.screens)
 
     def capture(self):
+        if self.camera and self.capture_backend == "winrt" and self.draw_mouse and self.separate_cursor:
+            self.camera._duplicator._session.is_cursor_capture_enabled = False
+            self.draw_mouse = False
         if self.requested != self.index or (self.source and self.draw_mouse and self.separate_cursor):
             try:
                 self.open_screen(self.requested)
@@ -277,7 +294,11 @@ class DesktopVideo(VideoStreamTrack):
         self.deadline = max(self.deadline + interval, now + interval * .9)
         if self.camera:
             try:
-                pixels = self.camera.grab(copy=False, new_frame_only=False)
+                pixels = self.camera.grab(copy=True, new_frame_only=False)
+                while pixels is None and not self.halt.wait(.005):
+                    pixels = self.camera.grab(copy=True, new_frame_only=False)
+                if pixels is None:
+                    raise RuntimeError("Screen capture stopped")
                 try:
                     return convert(pixels, cap)
                 except ImportError:

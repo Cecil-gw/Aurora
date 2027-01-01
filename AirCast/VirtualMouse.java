@@ -37,6 +37,7 @@ final class VirtualMouse extends View {
     for(int j=0;j<3;j++){choices[j].setBackground(CastPanels.bg(activity,j==index?0xff507964:0xffe2eee7,10));choices[j].setTextColor(j==index?-1:0xff365b4b);}
    });
   }
+  CursorView.settings(activity,panel);
   android.widget.Switch game=new android.widget.Switch(activity);game.setText("游戏输入 · 相对鼠标 / 按住键盘");
   game.setChecked(activity.getSharedPreferences("VirtualMouse",0).getBoolean("game",false));panel.addView(game);
   game.setOnCheckedChangeListener((v,on)->{sink.action("release");activity.getSharedPreferences("VirtualMouse",0).edit().putBoolean("game",on).apply();});

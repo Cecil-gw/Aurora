@@ -10,7 +10,7 @@ import org.webrtc.DataChannel;
 final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotionListener {
  final Remote r;
  final Button mode;
- final ImageView arrow;
+ final CursorView arrow;
  final int slop,step;
  boolean ready,pad,active,held,moved,multi,scrolled;
  float x=.5f,y=.5f,startX,startY,lastX,lastY,scrollY;
@@ -23,20 +23,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
   r=remote;
   slop=ViewConfiguration.get(r.ui).getScaledTouchSlop();
   step=r.ui.dp(16);
-  arrow=new ImageView(r.ui);
-  android.graphics.Path path=new android.graphics.Path();
-  path.moveTo(2,2);path.lineTo(2,23);path.lineTo(8,17);
-  path.lineTo(13,27);path.lineTo(18,24);path.lineTo(13,15);path.lineTo(22,15);path.close();
-  android.graphics.drawable.ShapeDrawable shape=new android.graphics.drawable.ShapeDrawable(
-   new android.graphics.drawable.shapes.PathShape(path,28,28));
-  shape.getPaint().setColor(0xffffffff);
-  android.graphics.drawable.ShapeDrawable border=(android.graphics.drawable.ShapeDrawable)shape.getConstantState().newDrawable().mutate();
-  border.getPaint().setColor(0xff111111);
-  border.getPaint().setStyle(android.graphics.Paint.Style.FILL_AND_STROKE);
-  border.getPaint().setStrokeWidth(3);
-  arrow.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{border,shape}));
-  arrow.setVisibility(View.INVISIBLE);
-  box.addView(arrow,new FrameLayout.LayoutParams(r.ui.dp(28),r.ui.dp(28)));
+  arrow=new CursorView(r.ui,box);
   r.renderer.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->{if(arrow.isShown())draw();});
   mode=new Button(r.ui);
   mode.setVisibility(View.GONE);
@@ -57,6 +44,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
   if(msg.equals("pointer-v2")){
    ready=true;mode.setVisibility(View.VISIBLE);return true;
   }
+  if(msg.startsWith("cursor-shape:")){arrow.role(msg.substring(13));return true;}
   if(!msg.startsWith("cursor:"))return false;
   if(active||(r.mouse!=null&&r.mouse.zones.containsValue(6))||android.os.SystemClock.uptimeMillis()-lastMove<100)return true;
   if(msg.equals("cursor:off")){arrow.setVisibility(View.INVISIBLE);return true;}
@@ -69,8 +57,7 @@ final class DesktopPointer implements View.OnTouchListener, View.OnGenericMotion
  }
  void draw(){
   if(!ready)return;
-  arrow.setX(r.renderer.getLeft()+x*r.renderer.getWidth()-r.ui.dp(2));
-  arrow.setY(r.renderer.getTop()+y*r.renderer.getHeight()-r.ui.dp(2));
+  arrow.position(r.renderer.getLeft()+x*r.renderer.getWidth(),r.renderer.getTop()+y*r.renderer.getHeight());
   arrow.setVisibility(View.VISIBLE);
   if(r.mouse!=null)r.mouse.follow(r.renderer.getLeft()+x*r.renderer.getWidth(),r.renderer.getTop()+y*r.renderer.getHeight());
  }

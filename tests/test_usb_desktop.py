@@ -1,7 +1,7 @@
 import asyncio
 import json
 from fractions import Fraction
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import av
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
@@ -55,4 +55,38 @@ def test_usb_handshake_control_and_cleanup():
                 await ws2.send_str("accept")
                 await asyncio.sleep(.05)
                 await ws2.close()
+    asyncio.run(run())
+
+
+def test_usb_cursor_outside_shared_screen_is_hidden():
+    async def run():
+        receiver = UsbDesktop("usb-test")
+        desktop = Mock()
+        desktop.recv = AsyncMock(return_value=av.VideoFrame(320, 240, "yuv420p"))
+        desktop.encoder._encode_frame.return_value = [b"\x65"]
+        desktop.screens = [(0, 0, 320, 240)]
+        desktop.index = 0
+        receiver.desktop = desktop
+
+        def outside(point):
+            point._obj.x = 400
+            point._obj.y = 40
+            return True
+
+        desktop.user.GetCursorPos.side_effect = outside
+
+        class Socket:
+            closed = False
+            messages = []
+
+            async def send_json(self, message):
+                self.messages.append(message)
+
+            async def send_bytes(self, data):
+                self.closed = True
+
+        socket = Socket()
+        await receiver.video(socket)
+        assert socket.messages[-1] == {"type": "cursor", "x": -1, "y": -1}
+
     asyncio.run(run())

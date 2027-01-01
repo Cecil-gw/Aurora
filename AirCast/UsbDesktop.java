@@ -12,12 +12,15 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.*;
 
 /** Local USB viewer. The desktop endpoint is reached only through adb reverse. */
-public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
+public class UsbDesktop extends Activity implements TextureView.SurfaceTextureListener {
  final Handler main=new Handler(Looper.getMainLooper());
  final ArrayBlockingQueue<byte[]> video=new ArrayBlockingQueue<>(8);
  final ArrayBlockingQueue<byte[]> audio=new ArrayBlockingQueue<>(8);
  volatile boolean closed,muted;
  volatile Surface surface;
+ final Object videoLock=new Object();
+ final UsbVideoPackets packets=new UsbVideoPackets();
+ boolean waitingKeyframe=true;
  volatile int width,height,sampleRate=48000,channels=2;
  volatile int generation;
  MediaCodec decoder;
@@ -25,10 +28,10 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
  WebSocket socket;
  OkHttpClient client;
  TextView status;
- SurfaceView picture;
+ TextureView picture;
  LinearLayout root;
  VirtualMouse mouse;
- TextView arrow;
+ CursorView arrow;
  int oldVolume;
  boolean held;
  float downX,downY,x=.5f,y=.5f,lastScroll;
@@ -43,6 +46,10 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
  }
  void release(){
   if(held){send("release");held=false;}
+ }
+ protected void onActivityResult(int request,int code,android.content.Intent intent){
+  super.onActivityResult(request,code,intent);
+  CursorImport.result(this,request,code,intent);
  }
  protected void onNewIntent(android.content.Intent intent){
   super.onNewIntent(intent);
@@ -63,13 +70,12 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
   root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff101514);
   status=new TextView(this);status.setTextColor(-1);status.setText("USB 桌面连接");status.setGravity(Gravity.CENTER);
   FrameLayout area=new FrameLayout(this);full.addView(area,new FrameLayout.LayoutParams(-1,-1));
-  picture=new SurfaceView(this);area.addView(picture,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-  picture.setZOrderMediaOverlay(false);
-  arrow=new TextView(this);arrow.setText("↖");arrow.setTextSize(28);arrow.setTextColor(-1);
-  arrow.setShadowLayer(2,1,1,0xff000000);arrow.setVisibility(8);
-  area.addView(arrow,new FrameLayout.LayoutParams(48,64));
+  picture=new TextureView(this);area.addView(picture,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+  picture.setOpaque(true);
+  arrow=new CursorView(this,area);
   area.addView(status,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
-  picture.getHolder().addCallback(this);
+  picture.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->arrow.position(picture.getLeft()+x*picture.getWidth(),picture.getTop()+y*picture.getHeight()));
+  picture.setSurfaceTextureListener(this);
   area.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->fit());
   mouse=VirtualMouse.attach(area,new VirtualMouse.Sink(){
    public void action(String action){if(action.equals("release"))send("release");else event(action);}
@@ -81,8 +87,7 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
     x=Math.max(0,Math.min(1,x+dx/Math.max(1,picture.getWidth())));
     y=Math.max(0,Math.min(1,y+dy/Math.max(1,picture.getHeight())));
     lastVirtualMove=SystemClock.uptimeMillis();
-    arrow.setX(picture.getLeft()+x*picture.getWidth());
-    arrow.setY(picture.getTop()+y*picture.getHeight()-8);arrow.setVisibility(0);
+    arrow.position(picture.getLeft()+x*picture.getWidth(),picture.getTop()+y*picture.getHeight());arrow.setVisibility(0);
     mouse.follow(picture.getLeft()+x*picture.getWidth(),picture.getTop()+y*picture.getHeight());
     event("move");
    }
@@ -132,16 +137,23 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
      if(msg.getString("type").equals("video")){
       getSharedPreferences("LastConnection",0).edit().putString("mode","usb-desktop")
        .putInt("usb-port",port).putString("usb-token",token).apply();
-      width=msg.getInt("width");height=msg.getInt("height");generation++;video.clear();
+      int nextWidth=msg.getInt("width"),nextHeight=msg.getInt("height");
+      synchronized(videoLock){
+       if(width!=nextWidth||height!=nextHeight){
+        width=nextWidth;height=nextHeight;generation++;waitingKeyframe=true;video.clear();
+       }
+      }
       main.post(()->{status.setText("正在解码桌面画面…");fit();});
      }else if(msg.getString("type").equals("cursor")){
       float cx=(float)msg.getDouble("x"),cy=(float)msg.getDouble("y");
+      String shape=msg.optString("shape","arrow");
       main.post(()->{
+       boolean inside=cx>=0&&cx<=1&&cy>=0&&cy<=1;
+       if(inside)arrow.role(shape);
        boolean localDrag=mouse.zones.containsValue(6)&&!getSharedPreferences("VirtualMouse",0).getBoolean("game",false);
        if(localDrag||SystemClock.uptimeMillis()-lastVirtualMove<100)return;
-       arrow.setVisibility(cx>=0&&cx<=1&&cy>=0&&cy<=1?0:8);
-       arrow.setX(picture.getLeft()+cx*picture.getWidth());
-       arrow.setY(picture.getTop()+cy*picture.getHeight()-8);
+       arrow.setVisibility(inside?View.VISIBLE:View.INVISIBLE);
+       if(inside)arrow.position(picture.getLeft()+cx*picture.getWidth(),picture.getTop()+cy*picture.getHeight());
        if(cx>=0&&cx<=1&&cy>=0&&cy<=1&&!mouse.zones.containsValue(6)){x=cx;y=cy;mouse.follow(picture.getLeft()+cx*picture.getWidth(),picture.getTop()+cy*picture.getHeight());}
       });
      }else if(msg.getString("type").equals("audio")){
@@ -152,8 +164,14 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
    public void onMessage(WebSocket ws,ByteString bytes){
     byte[] all=bytes.toByteArray();if(all.length<2)return;
     if(all[0]=='V'){
+     byte[] frame;
+     synchronized(videoLock){
+      frame=packets.resume(all,waitingKeyframe);
+      if(surface==null||!surface.isValid()||frame==null)return;
+      waitingKeyframe=false;
+     }
      try{
-      if(!video.offer(all,2,TimeUnit.SECONDS))ws.close(1000,"decoder overloaded");
+      if(!video.offer(frame,2,TimeUnit.SECONDS)&&surface!=null)ws.close(1000,"decoder overloaded");
      }catch(InterruptedException ex){Thread.currentThread().interrupt();ws.cancel();}
     }else if(all[0]=='A'){
      byte[] data=java.util.Arrays.copyOfRange(all,1,all.length);
@@ -177,39 +195,50 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
   MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
   try{
    while(!closed){
-    if(surface==null||!surface.isValid()||width<=0){Thread.sleep(20);continue;}
-    if(decoder==null||current!=generation){
-     pending=null;
-     if(decoder!=null){decoder.stop();decoder.release();}
-     decoder=MediaCodec.createDecoderByType("video/avc");
-     MediaFormat format=MediaFormat.createVideoFormat("video/avc",width,height);
-     format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,8388608);
-     decoder.configure(format,surface,null,0);decoder.start();current=generation;
+    Surface target=surface;
+    int nextGeneration=generation;
+    if(target==null||!target.isValid()||width<=0){
+     if(decoder!=null){decoder.stop();decoder.release();decoder=null;}
+     pending=null;Thread.sleep(20);continue;
     }
-    if(pending==null)pending=video.poll(4,TimeUnit.MILLISECONDS);
-    if(pending!=null){
-     int index=decoder.dequeueInputBuffer(2000);
-     if(index>=0){
-      ByteBuffer input=decoder.getInputBuffer(index);
-      int length=pending.length-1;
-      if(input.remaining()<length)throw new IllegalStateException("frame too large");
-      input.put(pending,1,length);
-      decoder.queueInputBuffer(index,0,length,System.nanoTime()/1000,0);
-      pending=null;
+    try{
+     if(decoder==null||current!=nextGeneration){
+      pending=null;firstFrame=true;
+      if(decoder!=null){decoder.stop();decoder.release();}
+      decoder=MediaCodec.createDecoderByType("video/avc");
+      MediaFormat format=MediaFormat.createVideoFormat("video/avc",width,height);
+      format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,8388608);
+      decoder.configure(format,target,null,0);decoder.start();current=nextGeneration;
      }
-    }
-    // Decode every reference frame, but present only the newest output already available.
-    int newest=-1,index;
-    while((index=decoder.dequeueOutputBuffer(info,0))>=0){
-     if(newest>=0)decoder.releaseOutputBuffer(newest,false);
-     newest=index;
-    }
-    if(newest>=0){
-     decoder.releaseOutputBuffer(newest,true);
-     if(firstFrame){firstFrame=false;main.post(()->status.setVisibility(View.GONE));}
+     if(pending==null)pending=video.poll(4,TimeUnit.MILLISECONDS);
+     if(pending!=null){
+      int index=decoder.dequeueInputBuffer(2000);
+      if(index>=0){
+       ByteBuffer input=decoder.getInputBuffer(index);
+       int length=pending.length-1;
+       if(input.remaining()<length)throw new IllegalStateException("frame too large");
+       input.clear();input.put(pending,1,length);
+       decoder.queueInputBuffer(index,0,length,System.nanoTime()/1000,0);
+       pending=null;
+      }
+     }
+     int newest=-1,index;
+     while((index=decoder.dequeueOutputBuffer(info,0))>=0){
+      if(newest>=0)decoder.releaseOutputBuffer(newest,false);
+      newest=index;
+     }
+     if(newest>=0){
+      decoder.releaseOutputBuffer(newest,true);
+      if(firstFrame){firstFrame=false;main.post(()->status.setVisibility(View.GONE));}
+     }
+    }catch(Exception ex){
+     if(target!=surface||!target.isValid()||nextGeneration!=generation){
+      pending=null;continue;
+     }
+     throw ex;
     }
    }
-  }catch(Exception ex){if(!closed){disconnected("手机视频解码失败，请降低分辨率后重连");if(socket!=null)socket.close(1000,"decoder failed");}}
+  }catch(Exception ex){if(!closed){disconnected("手机视频解码失败，请重新连接");if(socket!=null)socket.close(1000,"decoder failed");}}
   finally{if(decoder!=null){try{decoder.stop();decoder.release();}catch(Exception ignored){}decoder=null;}}
  }
  void play(){
@@ -288,9 +317,20 @@ public class UsbDesktop extends Activity implements SurfaceHolder.Callback {
    try{send("kbd:"+new JSONObject().put("action",action).put("value",value).put("mods",modifiers));}catch(Exception ignored){}
   });
  }
- public void surfaceCreated(SurfaceHolder holder){surface=holder.getSurface();generation++;send("keyframe");}
- public void surfaceChanged(SurfaceHolder h,int format,int w,int height){}
- public void surfaceDestroyed(SurfaceHolder holder){release();surface=null;}
+ public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture texture,int width,int height){
+  synchronized(videoLock){video.clear();waitingKeyframe=true;generation++;surface=new Surface(texture);}
+  send("keyframe");
+ }
+ public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture texture,int width,int height){}
+ public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture texture){}
+ public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture texture){
+  release();
+  synchronized(videoLock){
+   Surface previous=surface;surface=null;generation++;waitingKeyframe=true;video.clear();
+   if(previous!=null)previous.release();
+  }
+  return true;
+ }
  protected void onDestroy(){
   release();closed=true;if(socket!=null)socket.close(1000,"closed");
   if(client!=null){client.dispatcher().executorService().shutdown();client.connectionPool().evictAll();}

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.6"
 UPDATE_REPOSITORY = "Cecil-gw/Aurora"
 UPDATE_API_URL = f"https://api.github.com/repos/{UPDATE_REPOSITORY}/releases/latest"
 UPDATE_RELEASE_URL = f"https://github.com/{UPDATE_REPOSITORY}/releases/latest"

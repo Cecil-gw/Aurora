@@ -1,10 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
+from PyInstaller.utils.hooks import collect_all
+winrt_data, winrt_binaries, winrt_imports = collect_all("winrt")
+
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[],
+    binaries=winrt_binaries,
     datas=[
         ("AirCast/Public.apk", "AirCast"),
 
@@ -16,8 +19,10 @@ a = Analysis(
         ('resources/scrcpy', 'resources/scrcpy'),
         ('resources/assets', 'resources/assets'),
         ('resources/app_icons', 'resources/app_icons'),
-    ],
-    hiddenimports=["pyaxmlparser", "aiortc", "aioice", "pylibsrtp"],
+    ] + winrt_data,
+    hiddenimports=winrt_imports + ["pyaxmlparser", "aiortc", "aioice", "pylibsrtp",
+        "winrt.windows.graphics.capture", "winrt.windows.graphics.capture.interop",
+        "winrt.windows.graphics.directx", "winrt.windows.graphics.directx.direct3d11.interop"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

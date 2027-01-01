@@ -200,10 +200,16 @@ class UsbDesktop:
                 point = wintypes.POINT()
                 if self.desktop.user.GetCursorPos(ctypes.byref(point)):
                     left, top, width, height = self.desktop.screens[self.desktop.index]
-                    pos = ((point.x-left)/max(1,width-1), (point.y-top)/max(1,height-1))
-                    if pos != cursor:
-                        await ws.send_json({"type":"cursor","x":pos[0],"y":pos[1]})
-                        cursor = pos
+                    x, y = point.x-left, point.y-top
+                    if not (0 <= x < width and 0 <= y < height):
+                        if cursor != "off":
+                            await ws.send_json({"type":"cursor","x":-1,"y":-1})
+                            cursor = "off"
+                    else:
+                        pos = (x/max(1,width-1), y/max(1,height-1))
+                        if pos != cursor:
+                            await ws.send_json({"type":"cursor","x":pos[0],"y":pos[1]})
+                            cursor = pos
                 now = time.monotonic()
                 if now-last >= 1:
                     self.network = f"USB 数据线 · 视频发送 {sent*8/(now-last)/1e6:.2f} Mbps"

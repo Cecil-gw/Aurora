@@ -450,6 +450,7 @@ public class Main extends Activity {
  Button connectPhone;
  protected void onActivityResult(int request,int code,Intent data){
   super.onActivityResult(request,code,data);
+  if(CursorImport.result(this,request,code,data))return;
   if(request==10){
    if(code==RESULT_OK&&data!=null)try{
     try(java.io.InputStream input=getContentResolver().openInputStream(data.getData())){
